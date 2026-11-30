@@ -1,10 +1,3 @@
-//! 安装包下载、完整性校验与交付系统处理器打开。
-//!
-//! 下载源策略：先取 `expanded_assets` 页面的 SHA-256 摘要作为完整性凭据，再选择
-//! 下载源——镜像兜底（GitHub 代理镜像）仅在已取得可信摘要时才可使用，否则宁可失败，
-//! 防止第三方镜像投毒未被察觉；官方 GitHub 直连在摘要缺失时仍可按旧行为下载，
-//! 下载后若有摘要则强制校验。
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -15,7 +8,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::config;
 use crate::service::workflow;
 
-use super::meta::{fetch_latest_release, LatestRelease};
+use super::meta::fetch_latest_release;
 use super::version::current_version;
 use super::{DOWNLOAD_TIMEOUT_SECS, UPDATES_DIR};
 
@@ -127,7 +120,7 @@ pub async fn check(app_handle: &AppHandle) -> Result<Option<DesktopUpdateInfo>, 
         None => Ok(None),
         Some(r) => {
             let path = installer_path(app_handle, &r.asset_name)?;
-            let downloaded = path.exists();
+            let downloaded = path.is_file() && verify_installer_sha256(&path, &r.digest).is_ok();
             Ok(Some(DesktopUpdateInfo {
                 version: r.version,
                 current_version: current_version(),
@@ -200,27 +193,14 @@ async fn download_from_source(
     Ok(())
 }
 
-/// 安装包下载客户端：长超时（安装包可达数百 MB，慢镜像需要更久），
-/// 与检查更新用的 5s `http_client()` 区分。
 fn download_client(app_handle: &AppHandle) -> Result<reqwest::Client, String> {
     config::proxy::http_client_builder(app_handle)?
         .user_agent("deepseek-harness-desktop")
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
         .connect_timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| format!("UPDATE_CLIENT: {e}"))
-}
-
-/// 组装安装包下载源列表：官方 GitHub 直连 + （存在可信摘要时）代理镜像。
-///
-/// 安全策略：第三方镜像没有独立信任根，仅在其内容可被 SHA-256 校验（摘要已取得）
-/// 时才提供兜底；否则只允许官方直连，宁可在官方不可用时失败，也不冒投毒风险。
-fn download_sources(release: &LatestRelease) -> Vec<String> {
-    let mut urls = vec![release.url.clone()];
-    if release.digest.is_some() {
-        urls.extend(config::mirror_download_urls(&release.url));
-    }
-    urls
 }
 
 /// 为下载完成的安装包补充可执行权限（Linux AppImage 必需）。
@@ -277,106 +257,42 @@ fn verify_installer_sha256(path: &std::path::Path, expected: &str) -> Result<(),
     Ok(())
 }
 
-/// 下载桌面端安装包；已下载则直接返回。
-///
-/// 下载期间通过 `desktop-update-progress` 事件推送进度；完成后返回
-/// `DesktopUpdateInfo`（path/downloaded 已更新）。
-///
-/// 下载源策略：先取 `expanded_assets` 页面的 SHA-256 摘要作为完整性凭据，再
-/// 选择下载源——**镜像兜底（GitHub 代理镜像）仅在已取得可信摘要时才可使用**，否则
-/// 宁可失败，防止第三方镜像投毒未被察觉；官方 GitHub 直连在摘要缺失时仍可
-/// 按旧行为下载（兼容早期未填摘要的发布），下载后若有摘要则强制校验。
 pub async fn download(app_handle: &AppHandle) -> Result<DesktopUpdateInfo, String> {
     let release = fetch_latest_release(app_handle)
         .await?
         .ok_or_else(|| "UPDATE_NONE".to_string())?;
     let path = installer_path(app_handle, &release.asset_name)?;
-
-    if path.exists() {
-        log::info!("Installer already downloaded: {}", path.display());
-        // 已落盘的安装包同样登记为「待安装」：覆盖「上一轮下载后 store 标记丢失」
-        // （store 被手工清理/旧版本尚无此标记）的场景，保证退出时仍会自动更新。
-        super::pending::set(app_handle, Some((path.as_path(), &release.version)));
-        return check(app_handle)
-            .await?
-            .ok_or_else(|| "UPDATE_NONE".to_string());
+    if path.exists() && verify_installer_sha256(&path, &release.digest).is_err() {
+        std::fs::remove_file(&path).map_err(|error| format!("UPDATE_FILE: {error}"))?;
+        super::pending::set(app_handle, None);
     }
-
-    let client = download_client(app_handle)?;
-
-    // 官方直连 → （可选）多个 GitHub 代理镜像兜底。安装包无 SHA-256 元数据，切换源时
-    // 丢弃上一源的部分字节从头下载，避免混用两个源的字节流。
-    // 安全策略：镜像兜底要求已有可信摘要，否则不提供镜像（宁可失败）。
-    let urls = download_sources(&release);
-    if urls.len() == 1 {
-        log::warn!(
-            "No SHA-256 digest available for {}, mirror fallback disabled",
-            release.asset_name
-        );
-    }
-    let tmp = path.with_extension("part");
-    let mut last_err = String::new();
-    for (index, url) in urls.iter().enumerate() {
-        if index > 0 {
-            // 走镜像仅在存在可信摘要时发生（见上方 urls 组装）
-            let host = reqwest::Url::parse(url)
-                .ok()
-                .and_then(|parsed| parsed.host_str().map(|h| h.to_string()))
-                .unwrap_or_else(|| url.clone());
-            log::warn!(
-                "Primary desktop update source failed, switching to fallback: {}",
-                url
-            );
-            let _ = app_handle.emit(
-                "desktop-update-progress",
-                DesktopDownloadProgress {
-                    percentage: 0.0,
-                    downloaded: 0,
-                    total: 0,
-                    message: Some(format!("主下载源不可用，已切换镜像源重试（{host}）")),
-                },
-            );
+    if !path.exists() {
+        let client = download_client(app_handle)?;
+        let tmp = path.with_extension("part");
+        let result = async {
+            download_from_source(&client, &release.url, &tmp, app_handle).await?;
+            verify_installer_sha256(&tmp, &release.digest)?;
+            std::fs::rename(&tmp, &path).map_err(|error| format!("UPDATE_FILE: {error}"))
         }
-        // 先写临时文件再原子改名，避免下载中断残留半成品被误判为「已下载」
-        let _ = std::fs::remove_file(&tmp);
-        match download_from_source(&client, url, &tmp, app_handle).await {
-            Ok(()) => {
-                last_err.clear();
-                break;
-            }
-            Err(e) => last_err = e,
-        }
-    }
-    if !last_err.is_empty() {
-        return Err(format!(
-            "UPDATE_DOWNLOAD: {last_err}（已尝试 {} 个下载源）",
-            urls.len()
-        ));
-    }
-
-    // 完整性校验：摘要存在（镜像路径必有）则强制校验，校验失败即拒绝，
-    // 不保留为可安装文件，也不能被 open_installer 打开。流式校验避免整块读入内存。
-    if let Some(digest) = &release.digest {
-        if let Err(e) = verify_installer_sha256(&tmp, digest) {
+        .await;
+        if let Err(error) = result {
             let _ = std::fs::remove_file(&tmp);
-            return Err(format!("UPDATE_DOWNLOAD: {e}"));
+            return Err(error);
         }
-        log::info!("Installer SHA-256 verified for {}", release.asset_name);
     }
-
-    std::fs::rename(&tmp, &path).map_err(|e| format!("UPDATE_FILE: {e}"))?;
-
-    // Linux 下为安装包补充可执行位（AppImage 需要），否则会「下载成功但无法打开」
     #[cfg(unix)]
     ensure_installer_executable(&path)?;
-
-    // 登记「待安装」：用户若没在对话框里立刻安装，关闭桌面端时会自动打开安装器
-    // （见 pending::launch_pending_installer）；真正打开安装包后清除该标记。
     super::pending::set(app_handle, Some((path.as_path(), &release.version)));
-
-    check(app_handle)
-        .await?
-        .ok_or_else(|| "UPDATE_NONE".to_string())
+    Ok(DesktopUpdateInfo {
+        version: release.version,
+        current_version: current_version(),
+        tag: release.tag,
+        published_at: release.published_at,
+        url: release.url,
+        asset_name: release.asset_name,
+        path: path.to_string_lossy().into_owned(),
+        downloaded: true,
+    })
 }
 
 /// 校验已规范化的安装包路径确实位于 updates 目录内（防 `..`、符号链接、路径穿越）。
@@ -958,41 +874,6 @@ mod tests {
             "/tmp/Deepseek.Harness.Desktop_0.13.0_x86_64.rpm"
         )));
         assert!(!is_appimage(Path::new("/tmp/AppImage")));
-    }
-
-    /// 镜像兜底策略回归：无摘要时只有官方源；有摘要时才加入镜像。
-    #[test]
-    fn download_sources_only_mirrors_with_digest() {
-        let url = "https://github.com/x/y/releases/download/v0.7.4/x.dmg";
-        let base = LatestRelease {
-            version: "0.7.4".into(),
-            tag: "v0.7.4".into(),
-            published_at: String::new(),
-            url: url.into(),
-            asset_name: "x.dmg".into(),
-            digest: None,
-        };
-        // 无摘要 → 仅官方直连
-        let without = download_sources(&base);
-        assert_eq!(without.len(), 1);
-        assert_eq!(without[0], url);
-        // 有摘要 → 官方 + 镜像
-        let with_digest = LatestRelease {
-            digest: Some(format!("sha256:{}", "b".repeat(64))),
-            ..base.clone()
-        };
-        let sources = download_sources(&with_digest);
-        assert_eq!(sources.len(), 1 + crate::config::DSH_MIRROR_PREFIXES.len());
-        for (source, prefix) in sources[1..].iter().zip(crate::config::DSH_MIRROR_PREFIXES) {
-            assert!(
-                source.starts_with(prefix),
-                "镜像应为 {prefix} 前缀: {source}"
-            );
-            assert!(
-                source.ends_with("/releases/download/v0.7.4/x.dmg"),
-                "镜像保留完整资产路径: {source}"
-            );
-        }
     }
 
     /// 流式校验：正确的文件通过、错误的摘要拒绝，且不把整个文件读进内存。
