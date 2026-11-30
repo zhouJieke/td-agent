@@ -47,14 +47,14 @@ pub(super) fn is_newer(latest: &str, current: &str) -> bool {
 /// Silicon 上经 Rosetta 运行时编译目标仍是 x86_64，会持续给 M 系列芯片用户下载
 /// Intel 安装包（issue #576）。macOS 因此必须运行时探测宿主。
 #[cfg(target_os = "macos")]
-fn host_is_aarch64() -> bool {
+pub(super) fn host_is_aarch64() -> bool {
     // 编译目标已是 aarch64 ⇒ 该二进制无法在 Intel Mac 上运行，宿主必为 Apple Silicon
     cfg!(target_arch = "aarch64") || apple_silicon_host()
 }
 
 /// 非 macOS 平台的宿主架构仍按编译目标判定（安装包与二进制同架构分发）。
 #[cfg(not(target_os = "macos"))]
-fn host_is_aarch64() -> bool {
+pub(super) fn host_is_aarch64() -> bool {
     cfg!(target_arch = "aarch64")
 }
 
