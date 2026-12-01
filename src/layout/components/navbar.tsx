@@ -20,6 +20,7 @@ import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { If } from 'react-if-lite'
 import { cn } from 'tailwind-variants'
+import { useStore } from 'valtio-define'
 import { queryKeys } from '@/config/query-keys'
 import { DSH_VIEW_COMMANDS, shortcutHint, useDshShortcuts } from '@/hooks/use-dsh-shortcuts'
 import { useDshStyle } from '@/hooks/use-dsh-style'
@@ -28,6 +29,7 @@ import { store } from '@/store'
 import { DesktopAboutDialog } from '@/ui/dialog/about'
 import { ConfigDialog } from '@/ui/dialog/config'
 import { TaskManagerDialog } from '@/ui/dialog/task-manager'
+import { DesktopUpdateDialog } from '@/ui/dialog/update'
 import { writeClipboardText } from '@/utils/clipboard'
 import { toast } from '@/utils/toast'
 import { IS_MACOS, onDragRegionPointerDown, useMacOSFullscreen, useMaximized } from './window-chrome'
@@ -48,7 +50,7 @@ const HELP_LINKS = {
 type FileAction = 'new-window' | 'new-chat' | 'open-folder' | 'close' | 'quit'
 
 /** 「帮助」菜单的动作 id。 */
-type HelpAction = 'toggle-devtools' | 'task-manager' | 'keyboard-shortcuts' | 'copy-run-logs' | 'about' | keyof typeof HELP_LINKS
+type HelpAction = 'check-update' | 'toggle-devtools' | 'task-manager' | 'keyboard-shortcuts' | 'copy-run-logs' | 'about' | keyof typeof HELP_LINKS
 
 /** 「运行」菜单项：直接打开配置对话框并定位到对应面板。 */
 const CONFIG_TABS = [
@@ -158,6 +160,7 @@ export interface NavbarProps {
 
 export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, onOpenFolder, onOpenShortcuts, onViewCommand }: NavbarProps) {
   const { t } = useTranslation()
+  const { updateInfo, downloading, downloadProgress } = useStore(store.desktopUpdater)
   const isFullscreen = useMacOSFullscreen()
   const { data: appIdentifier } = useQuery(APP_IDENTIFIER_QUERY)
   // 只读取「dsh-tauri 插件是否已安装」；查询键与「插件」面板共用（同一份缓存），
@@ -175,14 +178,18 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
   const openConfigDialog = useOverlay(ConfigDialog)
   const openTaskManager = useOverlay(TaskManagerDialog)
   const openAboutDialog = useOverlay(DesktopAboutDialog)
+  const openUpdateDialog = useOverlay(DesktopUpdateDialog)
 
   // 仅当 dsh-tauri 插件启用（已安装）时显示左侧导航控件
   const tauriEnabled = plugins.some(plugin => plugin.id === TAURI_PLUGIN_ID)
   const isMainWindow = getCurrentWindow().label === 'main'
+  const supportsUpdate = appIdentifier != null && appIdentifier !== 'dsh-tauri-nightly'
   const isNightly = appIdentifier === 'dsh-tauri-nightly'
 
   function onHelpAction(key: HelpAction) {
-    if (key === 'toggle-devtools')
+    if (key === 'check-update')
+      void openUpdateDialog({ checkOnOpen: true }).catch(() => {})
+    else if (key === 'toggle-devtools')
       void toggleDevtools()
     else if (key === 'task-manager')
       void openTaskManager().catch(() => { })
@@ -312,6 +319,9 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
         break
       case 'desktop-config':
         handleOpenConfig('application')
+        break
+      case 'desktop-check-update':
+        onHelpAction('check-update')
         break
       case 'desktop-about':
         handleOpenAbout()
@@ -590,6 +600,15 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
                 </Dropdown.Item>
                 <Separator />
                 <Dropdown.Item
+                  id="check-update"
+                  data-testid="dsh-navbar-item-check-update"
+                  textValue={t('menu.check_update')}
+                  isDisabled={!supportsUpdate}
+                  onAction={() => onHelpAction('check-update')}
+                >
+                  <Label>{t('menu.check_update')}</Label>
+                </Dropdown.Item>
+                <Dropdown.Item
                   id="about"
                   data-testid="dsh-navbar-item-about"
                   textValue={t('menu.about')}
@@ -601,6 +620,20 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
             </Dropdown.Popover>
           </Dropdown>
         </div>
+      </If>
+
+      <If cond={supportsUpdate && updateInfo != null}>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="h-6 shrink-0 text-xs"
+          data-testid="dsh-navbar-update"
+          onPress={() => { void openUpdateDialog().catch(() => {}) }}
+        >
+          <If cond={downloading} else={<If cond={updateInfo?.downloaded} then={t('update.ready_badge')} else={t('update.chip_available')} />}>
+            {t('update.downloading_badge', { progress: Math.round(downloadProgress) })}
+          </If>
+        </Button>
       </If>
 
       <If cond={!isMainWindow}>

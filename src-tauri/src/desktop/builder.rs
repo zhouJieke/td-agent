@@ -363,6 +363,13 @@ pub fn install_macos_menu(app: &tauri::AppHandle<Wry>) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let check_update = MenuItem::with_id(
+        app,
+        "desktop-check-update",
+        crate::config::i18n::t("menu.check_update"),
+        crate::service::update::supports_stable_updates(&app.config().identifier),
+        None::<&str>,
+    )?;
     let about_separator = PredefinedMenuItem::separator(app)?;
     let settings_separator = PredefinedMenuItem::separator(app)?;
     let services =
@@ -385,6 +392,7 @@ pub fn install_macos_menu(app: &tauri::AppHandle<Wry>) -> tauri::Result<()> {
         true,
         &[
             &about,
+            &check_update,
             &about_separator,
             &config,
             &settings_separator,
@@ -1678,6 +1686,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             }
             "desktop-config"
             | "desktop-about"
+            | "desktop-check-update"
             | "desktop-copy-run-logs"
             | "desktop-toggle-devtools"
             | "desktop-restart"

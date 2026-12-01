@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   listen: vi.fn(),
-  toast: vi.fn(),
+  toast: Object.assign(vi.fn(), { close: vi.fn(), update: vi.fn() }),
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
@@ -16,9 +16,9 @@ const UPDATE: DesktopUpdateInfo = {
   version: '0.22.4',
   currentVersion: '0.22.3',
   tag: 'v0.22.4',
-  published_at: '2026-10-08T00:00:00Z',
+  publishedAt: '2026-10-08T00:00:00Z',
   url: 'https://example.test/v0.22.4',
-  asset_name: 'desktop-installer.exe',
+  assetName: 'desktop-installer.exe',
   path: 'C:/desktop-installer.exe',
   downloaded: true,
 }
@@ -29,7 +29,9 @@ beforeEach(async () => {
   vi.resetModules()
   mocks.invoke.mockReset()
   mocks.listen.mockReset().mockResolvedValue(() => {})
-  mocks.toast.mockReset()
+  mocks.toast.mockReset().mockReturnValue('update-toast')
+  mocks.toast.close.mockReset()
+  mocks.toast.update.mockReset()
   ;({ desktopUpdater } = await import('./store'))
 })
 
@@ -262,5 +264,54 @@ describe('desktop updater operation coordination', () => {
     expect(mocks.invoke.mock.calls.filter(([command]) => command === 'open_desktop_installer')).toEqual([
       ['open_desktop_installer', { path: UPDATE.path }],
     ])
+  })
+
+  it('notifies once per version and updates the same notification when the download completes', async () => {
+    const { setting } = await import('../setting')
+    setting.$patch({ auto_update: true })
+    const open = vi.fn()
+    desktopUpdater.updateInfo = { ...UPDATE, downloaded: false }
+    desktopUpdater.notify(open)
+    desktopUpdater.notify(open)
+    desktopUpdater.updateInfo = UPDATE
+    desktopUpdater.notify(open)
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+    expect(mocks.toast.update).toHaveBeenLastCalledWith('update-toast', expect.objectContaining({ title: 'update.desktop_ready' }))
+    mocks.toast.mock.calls[0][1].actionProps.onPress()
+    expect(open).toHaveBeenCalledOnce()
+    expect(mocks.toast.close).toHaveBeenCalledWith('update-toast')
+    desktopUpdater.notify(open)
+    expect(mocks.toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not notify while automatic updates are disabled', async () => {
+    const { setting } = await import('../setting')
+    setting.$patch({ auto_update: false })
+    desktopUpdater.updateInfo = UPDATE
+    desktopUpdater.notify(vi.fn())
+    expect(mocks.toast).not.toHaveBeenCalled()
+  })
+
+  it('clears a stale notification when there is no longer an available update', async () => {
+    const { setting } = await import('../setting')
+    setting.$patch({ auto_update: true })
+    desktopUpdater.updateInfo = UPDATE
+    desktopUpdater.notify(vi.fn())
+    desktopUpdater.updateInfo = null
+    desktopUpdater.notify(vi.fn())
+    expect(mocks.toast.close).toHaveBeenCalledExactlyOnceWith('update-toast')
+  })
+
+  it('retains a download failure for retry and clears it when the retry starts', async () => {
+    desktopUpdater.updateInfo = { ...UPDATE, downloaded: false }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.invoke.mockRejectedValueOnce('INTEGRITY_CHECK_FAILED: bad digest').mockResolvedValueOnce(UPDATE)
+    await desktopUpdater.download()
+    expect(desktopUpdater.downloadError).toBe('INTEGRITY_CHECK_FAILED: bad digest')
+    expect(desktopUpdater.downloading).toBe(false)
+    const retry = desktopUpdater.download()
+    expect(desktopUpdater.downloadError).toBeNull()
+    await retry
+    expect(desktopUpdater.updateInfo?.downloaded).toBe(true)
   })
 })

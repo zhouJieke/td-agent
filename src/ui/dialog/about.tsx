@@ -1,13 +1,14 @@
 import type { PropsWithOverlays } from '@overlastic/react'
 import { ArrowUpRightFromSquare } from '@gravity-ui/icons'
 import { Button, Description, Modal } from '@heroui/react'
-import { useDisclosure } from '@overlastic/react'
+import { useDisclosure, useOverlay } from '@overlastic/react'
 import { useWhenever } from '@reause/core'
 import { invoke } from '@tauri-apps/api/core'
 import { useTranslation } from 'react-i18next'
 import { useStore } from 'valtio-define'
 import { Info } from '@/components/info'
 import { store } from '@/store'
+import { DesktopUpdateDialog } from '@/ui/dialog/update'
 import { silence } from '@/utils/silence'
 import { BRAND_NAME } from '../../../assets/branding'
 
@@ -23,6 +24,7 @@ export function DesktopAboutDialog(props: DesktopAboutDialogProps) {
   const disclosure = useDisclosure({ props })
   const { t } = useTranslation()
   const { about } = useStore(store.desktopUpdater)
+  const openUpdate = useOverlay(DesktopUpdateDialog)
 
   // 对话框可见即拉取「关于」信息（overlastic 命令式打开 → visible 由 false 翻 true）
   useWhenever(disclosure.visible, () => {
@@ -70,6 +72,17 @@ export function DesktopAboutDialog(props: DesktopAboutDialogProps) {
               </div>
 
             </Modal.Body>
+            <Modal.Footer>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  disclosure.cancel()
+                  void openUpdate({ checkOnOpen: true }).catch(() => {})
+                }}
+              >
+                {t('menu.check_update')}
+              </Button>
+            </Modal.Footer>
 
           </Modal.Dialog>
         </Modal.Container>

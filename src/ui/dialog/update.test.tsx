@@ -12,6 +12,11 @@ const { desktopUpdater } = vi.hoisted(() => ({
     downloading: false,
     downloadProgress: 0,
     downloadAndOpen: vi.fn(),
+    download: vi.fn(),
+    check: vi.fn(),
+    checking: false,
+    downloadError: null as string | null,
+    openingInstaller: false,
   },
 }))
 
@@ -19,21 +24,21 @@ vi.mock('@/store', () => ({ store: { desktopUpdater } }))
 vi.mock('valtio-define', () => ({ useStore: (value: unknown) => value }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
-function Launcher() {
+function Launcher({ checkOnOpen = false }: { checkOnOpen?: boolean }) {
   const open = useOverlay(DesktopUpdateDialog)
   function handleOpen() {
-    void open().catch(() => {})
+    void open({ checkOnOpen }).catch(() => {})
   }
   return <button onClick={handleOpen}>Open update</button>
 }
 
 let client: QueryClient
 
-function openDialog() {
+function openDialog(checkOnOpen = false) {
   render(
     <StrictMode>
       <QueryClientProvider client={client}>
-        <OverlaysProvider><Launcher /></OverlaysProvider>
+        <OverlaysProvider><Launcher checkOnOpen={checkOnOpen} /></OverlaysProvider>
       </QueryClientProvider>
     </StrictMode>,
   )
@@ -53,6 +58,11 @@ beforeEach(() => {
   desktopUpdater.downloading = false
   desktopUpdater.downloadProgress = 0
   desktopUpdater.downloadAndOpen.mockReset()
+  desktopUpdater.download.mockReset().mockResolvedValue(undefined)
+  desktopUpdater.check.mockReset().mockResolvedValue(null)
+  desktopUpdater.checking = false
+  desktopUpdater.downloadError = null
+  desktopUpdater.openingInstaller = false
 })
 
 afterEach(async () => {
@@ -67,19 +77,19 @@ afterEach(async () => {
 })
 
 describe('desktop update dialog', () => {
-  it('hides the footer actions while downloading and keeps the progress visible', async () => {
+  it('allows deferring the update while keeping download progress visible', async () => {
     desktopUpdater.downloading = true
     desktopUpdater.downloadProgress = 42
     openDialog()
     await screen.findByText('update.desktop_downloading')
-    expect(screen.queryByRole('button', { name: 'update.later' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'update.now' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'update.later' })).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'update.download' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'update.open_installer' })).toBeNull()
   })
 
   it('offers the download action once no download is in flight', async () => {
     openDialog()
-    expect((await screen.findByRole('button', { name: 'update.now' })).textContent).toBe('update.now')
+    expect((await screen.findByRole('button', { name: 'update.download' })).textContent).toBe('update.download')
     expect(screen.queryByRole('button', { name: 'update.later' })).not.toBeNull()
   })
 
@@ -128,5 +138,47 @@ describe('desktop update dialog', () => {
     await vi.waitFor(() => {
       expect(primary.disabled).toBe(false)
     })
+  })
+
+  it('checks exactly once on opening even under StrictMode and shows the latest-version result', async () => {
+    desktopUpdater.updateInfo = null
+    openDialog(true)
+    expect(await screen.findByText('update.up_to_date')).not.toBeNull()
+    expect(desktopUpdater.check).toHaveBeenCalledExactlyOnceWith()
+    expect(screen.queryByRole('button', { name: 'update.download' })).toBeNull()
+  })
+
+  it('shows a failed check and lets the user retry without claiming the app is current', async () => {
+    desktopUpdater.updateInfo = null
+    desktopUpdater.check.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(null)
+    openDialog(true)
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'update.check_failed')
+    expect(screen.queryByText('update.up_to_date')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'update.retry' }))
+    expect(await screen.findByText('update.up_to_date')).not.toBeNull()
+    expect(desktopUpdater.check).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows an integrity failure and preserves the retry action', async () => {
+    desktopUpdater.downloadError = 'INTEGRITY_CHECK_FAILED'
+    openDialog()
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'update.integrity_failed')
+    expect(screen.getByRole('button', { name: 'update.retry' })).not.toBeNull()
+  })
+
+  it('downloads without opening the installer until the user explicitly chooses installation', async () => {
+    openDialog()
+    fireEvent.click(await screen.findByRole('button', { name: 'update.download' }))
+    await vi.waitFor(() => expect(desktopUpdater.download).toHaveBeenCalledExactlyOnceWith())
+    expect(desktopUpdater.downloadAndOpen).not.toHaveBeenCalled()
+    expect(screen.getByTestId('dsh-desktop-update-dialog')).not.toBeNull()
+  })
+
+  it('shows the unsupported channel instead of claiming the application is up to date', async () => {
+    desktopUpdater.updateInfo = null
+    desktopUpdater.check.mockRejectedValue(new Error('UPDATE_CHANNEL_UNSUPPORTED: nightly'))
+    openDialog(true)
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'update.unsupported')
+    expect(screen.queryByText('update.up_to_date')).toBeNull()
   })
 })

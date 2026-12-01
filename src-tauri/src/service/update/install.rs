@@ -258,6 +258,8 @@ fn verify_installer_sha256(path: &std::path::Path, expected: &str) -> Result<(),
 }
 
 pub async fn download(app_handle: &AppHandle) -> Result<DesktopUpdateInfo, String> {
+    static DOWNLOAD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _download = DOWNLOAD_LOCK.lock().await;
     let release = fetch_latest_release(app_handle)
         .await?
         .ok_or_else(|| "UPDATE_NONE".to_string())?;

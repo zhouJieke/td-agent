@@ -12,10 +12,10 @@ function submenuItems(id: string) {
 }
 
 describe('macOS native menu', () => {
-  it('does not install or dispatch the manual update command', () => {
-    expect(builderSource).not.toContain('"desktop-check-update"')
-    expect(builderSource).not.toContain('&check_update')
-    expect(navbarSource).not.toContain('desktop-check-update')
+  it('installs and dispatches the manual update command', () => {
+    expect(builderSource).toContain('"desktop-check-update"')
+    expect(builderSource).toContain('&check_update')
+    expect(navbarSource).toContain('desktop-check-update')
   })
 
   it('routes every Help link to a single shell window instead of broadcasting it', () => {
