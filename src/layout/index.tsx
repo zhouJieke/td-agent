@@ -1,7 +1,9 @@
 import type { DshPlugin } from '@/types'
+import { useOverlay } from '@overlastic/react'
 import { useEventListener, useIntervalFn, useMount, useWatch } from '@reause/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { If } from 'react-if-lite'
@@ -10,6 +12,7 @@ import { queryKeys } from '@/config/query-keys'
 import { useListen } from '@/hooks/use-listen'
 import { useThemeAdaptive } from '@/hooks/use-theme-adaptive'
 import { useWakelockRelease } from '@/hooks/use-wakelock-release'
+import { DesktopUpdateDialog } from '@/ui/dialog/update'
 import { toast } from '@/utils/toast'
 import { store } from '../store'
 import { Recovery } from '../ui/plugin/recovery'
@@ -40,6 +43,8 @@ export function App() {
   const { status } = useStore(store.harness)
   const { hydrated: settingReady, auto_update: autoUpdate } = useStore(store.setting)
   const { updateInfo, updating } = useStore(store.harnessUpdater)
+  const { updateInfo: desktopUpdate, downloadError, downloading } = useStore(store.desktopUpdater)
+  const openDesktopUpdate = useOverlay(DesktopUpdateDialog)
 
   // issue #469：本应用没有屏幕常亮的正当需求（常驻播放的 <video> 会让系统无法息屏），
   // 唤醒锁一旦生效就立刻释放。
@@ -79,17 +84,22 @@ export function App() {
   // 首次挂载自动启动 harness（store 内部对 StrictMode 重复挂载去重）
   useMount(() => store.harness.startup())
 
-  // 桌面端更新轮询：设置页「自动更新」开启后才检查——关闭后不再静默下载安装包，
-  // 也不会在退出时被自动安装（issue #1132）。水合前不检查：默认值不代表用户选择。
-  // 发现新版本由 store 静默下载安装包，更新入口收敛到导航栏 chip 与「帮助 > 检查更新」。
   const autoCheckUpdate = settingReady && autoUpdate
   function checkDesktopUpdate() {
-    if (!store.setting.hydrated || !store.setting.auto_update)
+    if (getCurrentWindow().label !== 'main' || !store.setting.hydrated || !store.setting.auto_update || store.desktopUpdater.downloading)
       return
     void store.desktopUpdater.check().catch(() => {})
   }
   useWatch([autoCheckUpdate], checkDesktopUpdate, { immediate: true })
   useIntervalFn(checkDesktopUpdate, DESKTOP_UPDATE_POLL_INTERVAL)
+
+  useWatch([desktopUpdate?.version, desktopUpdate?.downloaded, downloadError, downloading, autoUpdate, status], () => {
+    if (getCurrentWindow().label !== 'main' || status !== 'ready')
+      return
+    store.desktopUpdater.notify(() => {
+      void openDesktopUpdate().catch(() => {})
+    })
+  }, { immediate: true })
 
   // 下载完成提示：dsh iframe 内的下载在 WebView2 中是静默保存的（用户零感知），
   // 由外壳订阅 Rust 侧完成事件，弹出「已保存 + 打开文件夹」提示。

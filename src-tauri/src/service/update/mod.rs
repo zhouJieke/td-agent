@@ -9,6 +9,7 @@ pub use about::{about, DesktopAboutInfo};
 #[allow(unused_imports)]
 pub use install::{check, download, open_installer, DesktopDownloadProgress, DesktopUpdateInfo};
 pub use pending::launch_pending_installer;
+pub use version::supports_stable_updates;
 
 /// 自动更新（静默下载后退出时自动安装）是否生效。
 ///

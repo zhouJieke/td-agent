@@ -140,7 +140,9 @@ pub(super) async fn fetch_latest_release(
     app: &tauri::AppHandle,
 ) -> Result<Option<LatestRelease>, String> {
     if !super::version::supports_stable_updates(&app.config().identifier) {
-        return Ok(None);
+        return Err(
+            "UPDATE_CHANNEL_UNSUPPORTED: nightly builds do not support stable updates".into(),
+        );
     }
     let url = format!("{}/desktop/latest.json", config::RUNTIME_DOWNLOAD_BASE_URL);
     let manifest = fetch_manifest(&http_client(app)?, &url).await?;

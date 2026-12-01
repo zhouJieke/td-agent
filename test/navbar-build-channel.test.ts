@@ -37,9 +37,9 @@ const UPDATE_INFO = {
   version: '0.23.0',
   currentVersion: '0.22.4',
   tag: 'v0.23.0',
-  published_at: '2026-10-08T00:00:00Z',
+  publishedAt: '2026-10-08T00:00:00Z',
   url: 'https://example.invalid/update.exe',
-  asset_name: 'update.exe',
+  assetName: 'update.exe',
   path: '',
   downloaded: false,
 }
@@ -123,57 +123,46 @@ describe('navbar build channel', () => {
     expect(screen.queryByTestId('navbar-test-update-dialog')).toBeNull()
   })
 
-  it.each(['dsh-tauri', 'dsh-tauri-nightly'])('hides manual update actions from the Help menu for %s', async (identifier) => {
-    desktopUpdater.updateInfo = UPDATE_INFO
-    getAppIdentifier.mockResolvedValue(identifier)
+  it('opens the update flow from the stable Help menu', async () => {
     await client.prefetchQuery({ queryKey: queryKeys.appIdentifier, queryFn: getIdentifier })
     renderNavbar()
-
-    fireEvent.click(await screen.findByTestId('dsh-navbar-menu-help'))
-    await screen.findByTestId('dsh-navbar-item-about')
-    expect(screen.queryByTestId('dsh-navbar-item-check-update')).toBeNull()
-    expect(screen.queryByText('检查更新')).toBeNull()
-    expect(screen.queryByText('更新可用')).toBeNull()
-    expect(checkDesktopUpdate).not.toHaveBeenCalled()
-    expect(openExternalUrl).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('dsh-navbar-menu-help'))
+    fireEvent.click(await screen.findByTestId('dsh-navbar-item-check-update'))
+    expect(await screen.findByTestId('navbar-test-update-dialog')).not.toBeNull()
   })
 
-  it('stable keeps the update chip hidden when updateInfo changes', async () => {
+  it('disables manual stable updates for nightly builds', async () => {
+    getAppIdentifier.mockResolvedValue('dsh-tauri-nightly')
+    await client.prefetchQuery({ queryKey: queryKeys.appIdentifier, queryFn: getIdentifier })
+    renderNavbar()
+    fireEvent.click(screen.getByTestId('dsh-navbar-menu-help'))
+    const item = await screen.findByTestId('dsh-navbar-item-check-update')
+    expect(item.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(item)
+    expect(screen.queryByTestId('navbar-test-update-dialog')).toBeNull()
+  })
+
+  it('shows and opens an available update after the store changes', async () => {
     renderNavbar()
     await waitFor(() => expect(client.getQueryState(queryKeys.appIdentifier)?.status).toBe('success'))
-    expect(screen.queryByText('更新可用')).toBeNull()
-    expect(screen.queryByText('夜间构建版本')).toBeNull()
-
-    act(() => {
+    expect(screen.queryByTestId('dsh-navbar-update')).toBeNull()
+    await act(async () => {
       desktopUpdater.updateInfo = UPDATE_INFO
     })
-    expect(screen.queryByText('更新可用')).toBeNull()
-    act(() => {
-      desktopUpdater.updateInfo = null
-    })
-    await waitFor(() => expect(screen.queryByText('更新可用')).toBeNull())
+    fireEvent.click(await screen.findByTestId('dsh-navbar-update'))
+    expect(await screen.findByTestId('navbar-test-update-dialog')).not.toBeNull()
   })
 
-  it.each([
-    { identifier: 'dsh-tauri', label: null, absent: '夜间构建版本' },
-    { identifier: 'dsh-tauri-nightly', label: '夜间构建版本', absent: '更新可用' },
-  ])('pending identifier hides both chips until $identifier is known', async ({ identifier, label, absent }) => {
+  it('waits for the identifier before exposing stable update controls', async () => {
     const pending = Promise.withResolvers<string>()
     getAppIdentifier.mockReturnValue(pending.promise)
     desktopUpdater.updateInfo = UPDATE_INFO
     renderNavbar()
-    expect(getAppIdentifier).toHaveBeenCalledTimes(1)
-    expect(screen.queryByText('更新可用')).toBeNull()
-    expect(screen.queryByText('夜间构建版本')).toBeNull()
-
+    expect(screen.queryByTestId('dsh-navbar-update')).toBeNull()
     await act(async () => {
-      pending.resolve(identifier)
+      pending.resolve('dsh-tauri')
     })
-    await waitFor(() => expect(client.getQueryState(queryKeys.appIdentifier)?.status).toBe('success'))
-    if (label !== null)
-      await screen.findByText(label)
-    expect(screen.queryByText('更新可用')).toBeNull()
-    expect(screen.queryByText(absent)).toBeNull()
+    expect(await screen.findByTestId('dsh-navbar-update')).not.toBeNull()
   })
 
   it('failed identifier lookup does not expose an update chip or guess the channel', async () => {

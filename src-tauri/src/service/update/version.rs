@@ -10,7 +10,7 @@ pub(super) fn current_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-pub(super) fn supports_stable_updates(identifier: &str) -> bool {
+pub fn supports_stable_updates(identifier: &str) -> bool {
     identifier != "dsh-tauri-nightly"
 }
 

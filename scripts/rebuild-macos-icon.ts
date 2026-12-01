@@ -26,9 +26,8 @@ for (const [source, output] of [
   const work = join(temp, output || 'stable')
   mkdirSync(work, { recursive: true })
   const svg = readFileSync(join(root, 'public', source), 'utf8')
-    .replace('<svg ', '<svg x="100" y="100" width="824" height="824" ')
   const master = join(work, 'macos.svg')
-  writeFileSync(master, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${svg}</svg>\n`)
+  writeFileSync(master, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#1162f8"/>${svg}</svg>\n`)
   generate(master, work)
   copyFileSync(join(work, 'icon.icns'), join(root, 'src-tauri', 'icons', output, 'icon.icns'))
 }
