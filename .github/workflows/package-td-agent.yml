@@ -1,45 +1,74 @@
 name: Package 问小达
 
 on:
-  push:
-    branches:
-      - 'codex/td-agent-package-all-*'
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Platforms to package
-        type: choice
-        options:
-          - all
-          - macos
-          - windows
-        default: all
 
 permissions:
   contents: read
-
-concurrency:
-  group: package-td-agent-${{ github.ref }}
-  cancel-in-progress: false
+  actions: read
 
 jobs:
-  macos:
-    name: Package macOS
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos'
-    uses: ./.github/workflows/build-macos.yml
-    with:
-      source_ref: ${{ github.sha }}
-    secrets:
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-
   windows:
-    name: Package Windows
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows'
+    name: Package Windows EXE
     uses: ./.github/workflows/build-windows.yml
     with:
-      source_ref: ${{ github.sha }}
+      source_ref: 75f40df66c806ac6f04524f240016a367f54063b
       build_msi: false
+
+  publish:
+    name: Publish 1.0.1 and prepare OSS files
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 75f40df66c806ac6f04524f240016a367f54063b
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 46558962667
+          pattern: release-*
+          path: installers
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-windows
+          path: installers
+
+      - name: Verify all five desktop targets
+        run: |
+          node --input-type=module <<'JS'
+          import { readdirSync } from 'node:fs'
+          import assert from 'node:assert/strict'
+          import { readReleaseIdentity } from './scripts/release-identity.mjs'
+          const files = readdirSync('installers')
+          assert.equal(readReleaseIdentity().version, '1.0.1')
+          for (const pattern of [/_aarch64\.dmg$/, /_x64\.dmg$/, /_x64.*\.exe$/, /_(?:amd64|x64|x86_64).*\.(?:deb|AppImage)$/, /_(?:arm64|aarch64).*\.(?:deb|AppImage)$/])
+            assert(files.some(name => pattern.test(name)), `Missing target: ${pattern}`)
+          JS
+
+      - name: Prepare OSS manifests and checksums
+        run: node scripts/prepare-desktop-release.mjs installers oss
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-1.0.1-oss
+          path: oss/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "75f40df66c806ac6f04524f240016a367f54063b"
+          gh release upload v1.0.1 oss/1.0.1/* oss/latest.json --clobber
+          gh release edit v1.0.1 --draft=false --prerelease=false --latest
