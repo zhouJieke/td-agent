@@ -8,16 +8,8 @@ permissions:
   actions: read
 
 jobs:
-  windows:
-    name: Package Windows EXE
-    uses: ./.github/workflows/build-windows.yml
-    with:
-      source_ref: 75f40df66c806ac6f04524f240016a367f54063b
-      build_msi: false
-
   publish:
     name: Publish 1.0.1 and prepare OSS files
-    needs: windows
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -38,6 +30,8 @@ jobs:
 
       - uses: actions/download-artifact@v7
         with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 46562140287
           name: release-windows
           path: installers
 
@@ -47,7 +41,7 @@ jobs:
           import { readdirSync } from 'node:fs'
           import assert from 'node:assert/strict'
           import { readReleaseIdentity } from './scripts/release-identity.mjs'
-          const files = readdirSync('installers')
+          const files = readdirSync('installers', { recursive: true })
           assert.equal(readReleaseIdentity().version, '1.0.1')
           for (const pattern of [/_aarch64\.dmg$/, /_x64\.dmg$/, /_x64.*\.exe$/, /_(?:amd64|x64|x86_64).*\.(?:deb|AppImage)$/, /_(?:arm64|aarch64).*\.(?:deb|AppImage)$/])
             assert(files.some(name => pattern.test(name)), `Missing target: ${pattern}`)
