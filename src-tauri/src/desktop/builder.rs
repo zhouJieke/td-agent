@@ -1487,6 +1487,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         crate::bridge::desktop_auth_session,
         crate::bridge::desktop_auth_access_token,
         crate::bridge::desktop_auth_api_base,
+        crate::bridge::desktop_backend_environment,
+        crate::bridge::desktop_switch_backend_environment,
         crate::bridge::desktop_auth_request,
         crate::bridge::desktop_auth_upload,
         crate::bridge::desktop_install_employee_skill,
@@ -1618,7 +1620,6 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
     }
 
     let builder = builder
-        .manage(std::sync::Arc::new(crate::service::auth::AuthService::default()))
         .setup(|app| {
             let app_handle = app.handle().clone();
             crate::desktop::autostart::init(&app_handle)?;
@@ -1626,6 +1627,10 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             // 创建 store 文件，判定晚于它们会把首装误判为升级（见
             // config::detect_first_install 的时序说明）。
             crate::config::detect_first_install(&app_handle);
+            let endpoint = crate::config::get_store_dat_setting(&app_handle).auth_api_base_url();
+            app.manage(std::sync::Arc::new(
+                crate::service::auth::AuthService::with_endpoint(endpoint),
+            ));
             build_main_window(&app_handle)?;
             // 菜单文案在构建时就取当前语言，语言初始化必须早于菜单/托盘构建。
             let language = crate::config::get_store_dat_setting(&app_handle).language;
@@ -1645,9 +1650,11 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             | "desktop-zoom-out"
             | "desktop-zoom-reset"
             | "desktop-task-manager" => {
-                if let Some(window) = app.webview_windows().into_values().find(|window| {
-                    window.is_focused().unwrap_or(false)
-                }) {
+                if let Some(window) = app
+                    .webview_windows()
+                    .into_values()
+                    .find(|window| window.is_focused().unwrap_or(false))
+                {
                     if let Err(error) =
                         app.emit_to(window.label(), "macos-menu-action", event.id().as_ref())
                     {
@@ -1673,9 +1680,11 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             }
             #[cfg(target_os = "macos")]
             "desktop-fullscreen" => {
-                if let Some(window) = app.webview_windows().into_values().find(|window| {
-                    window.is_focused().unwrap_or(false)
-                }) {
+                if let Some(window) = app
+                    .webview_windows()
+                    .into_values()
+                    .find(|window| window.is_focused().unwrap_or(false))
+                {
                     if let Err(error) = window
                         .is_fullscreen()
                         .and_then(|is_fullscreen| window.set_fullscreen(!is_fullscreen))

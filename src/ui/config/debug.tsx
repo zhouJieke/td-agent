@@ -14,6 +14,7 @@ import { useListen } from '@/hooks/use-listen'
 import { store } from '@/store'
 import { HARNESS_HEAP_MAX_MB, HARNESS_HEAP_MIN_MB } from '@/store/modules/setting'
 import { ConfigAutoUpdate } from '@/ui/config/components/auto-update'
+import { BackendEnvironmentSwitch } from '@/ui/config/components/backend-environment'
 import { ConfigCloseAction } from '@/ui/config/components/close-action'
 import { ConfigLaunchOnLogin } from '@/ui/config/components/launch-on-login'
 import { writeClipboardText } from '@/utils/clipboard'
@@ -396,6 +397,7 @@ export function ConfigDebug() {
           </Select>
         </div>
         <div className="border-t border-line/30" />
+        <BackendEnvironmentSwitch />
 
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1 text-xs font-medium text-ink">

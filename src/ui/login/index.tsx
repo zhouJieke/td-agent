@@ -13,6 +13,7 @@ import { useStore } from 'valtio-define'
 import { queryKeys } from '@/config/query-keys'
 import { useListen } from '@/hooks/use-listen'
 import { auth } from '@/store/modules/auth'
+import { BackendEnvironmentSwitch } from '@/ui/config/components/backend-environment'
 import { toast } from '@/utils/toast'
 import './login.css'
 
@@ -183,6 +184,7 @@ export function Login({ onContinue }: { onContinue: () => void }) {
           <span className="login-desktop-label">{t('login.desktop')}</span>
         </div>
         <div className="login-header-actions">
+          <BackendEnvironmentSwitch login />
           <select
             className="login-language"
             aria-label={t('login.language')}

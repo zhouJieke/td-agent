@@ -14,7 +14,7 @@
 自己拼会丢掉防冒名保护）；以及钉钉后台要多登记一条回调：
 
 ```
-http://bcw-test.jinmit.com/desktop/cb
+https://ai-center.jinmit.com/desktop/cb
 ```
 
 扫码后手机会打开一个结果页（登录成功/已取消/已失效），桌面端继续用 `claim` 取 token，
@@ -69,7 +69,7 @@ token JSON（claim 与 refresh 同形）：
    二维码从生成到失效是 5 分钟（`nonce` 的 TTL），授权成功后有 2 分钟领取窗口。
 4. **启动时静默续期**：access token 过期前（或任意一次 401）调 `refresh`。**refresh token 一次一换**，
    每次都要保存返回的新值；用第二次必定 400。这样 30 天内用户只需扫一次码。
-5. webview 窗口要允许加载 `http://bcw-test.jinmit.com` 这个远程地址（Tauri capability 里配），
+5. webview 窗口要允许加载 `https://ai-center.jinmit.com` 这个远程地址（Tauri capability 里配），
    并在页面上保留「重新获取二维码」的 reload 能力。
 
 ## 错误处理对照（后端真实行为，已逐条实测）
@@ -89,7 +89,7 @@ token JSON（claim 与 refresh 同形）：
 ```yaml
 td:
   auth:
-    issuer: http://bcw-test.jinmit.com      # 决定 token 的 iss，必须与实际访问地址一致
+    issuer: https://ai-center.jinmit.com      # 决定 token 的 iss，必须与实际访问地址一致
     desktop-client-id: td-desktop           # 桌面端 token 的 aud，可省（默认就是它）
 ```
 

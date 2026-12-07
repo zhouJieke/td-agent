@@ -12,6 +12,8 @@ pub struct Setting {
     #[serde(default = "default_model_backend_url")]
     pub model_backend_url: String,
     #[serde(default)]
+    pub backend_environment: Option<String>,
+    #[serde(default)]
     pub appearance: super::Appearance,
     pub installed: bool,
     pub port: u16,
@@ -91,7 +93,7 @@ pub const CLOSE_ACTION_TRAY: &str = "tray";
 pub const CLOSE_ACTION_QUIT: &str = "quit";
 
 fn default_model_backend_url() -> String {
-    "http://bcw-test.jinmit.com".to_string()
+    DEFAULT_API_BASE_URL.to_string()
 }
 
 pub fn normalize_harness_max_heap_mb(value: Option<u32>) -> Option<u32> {
@@ -163,11 +165,44 @@ pub fn normalize_backup_retention(retention_count: u32) -> u32 {
     }
 }
 
+pub fn backend_environment_url(environment: &str) -> Result<&'static str, String> {
+    match environment {
+        "production" => Ok(DEFAULT_API_BASE_URL),
+        "test" => Ok(TEST_API_BASE_URL),
+        _ => Err("BACKEND_ENVIRONMENT_INVALID".into()),
+    }
+}
+
+impl Setting {
+    pub fn auth_api_base_url(&self) -> String {
+        self.backend_environment
+            .as_deref()
+            .and_then(|environment| backend_environment_url(environment).ok())
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                std::env::var("DSH_AUTH_API_BASE_URL")
+                    .unwrap_or_else(|_| DEFAULT_API_BASE_URL.to_string())
+            })
+    }
+
+    pub fn select_backend_environment(&mut self, environment: &str) -> Result<(), String> {
+        let url = backend_environment_url(environment)?;
+        self.backend_environment = Some(environment.to_string());
+        self.model_backend_url = url.to_string();
+        Ok(())
+    }
+}
+
 fn normalize_setting(setting: &mut Setting) {
     setting.proxy_url = super::proxy::normalize_proxy_url(&setting.proxy_url).unwrap_or_default();
     setting.model_backend_url =
         match super::model_backend::normalize_model_backend_url(&setting.model_backend_url) {
-            Ok(url) if url.is_empty() || url == "http://192.168.0.225:8099" => {
+            Ok(url)
+                if url.is_empty()
+                    || url == "http://192.168.0.225:8099"
+                    || (url == TEST_API_BASE_URL
+                        && setting.backend_environment.as_deref() != Some("test")) =>
+            {
                 default_model_backend_url()
             }
             Ok(url) => url,
@@ -194,6 +229,7 @@ impl Default for Setting {
         Self {
             proxy_url: String::new(),
             model_backend_url: default_model_backend_url(),
+            backend_environment: None,
             appearance: super::Appearance::default(),
             installed: false,
             port: default_port(),
@@ -369,6 +405,12 @@ fn emit_setting<R: Runtime>(app_handle: &AppHandle<R>, value: &serde_json::Value
 
 fn preserve_persisted_fields(mut replacement: Setting, current: &Setting) -> Setting {
     replacement.active_core.clone_from(&current.active_core);
+    replacement
+        .backend_environment
+        .clone_from(&current.backend_environment);
+    replacement
+        .model_backend_url
+        .clone_from(&current.model_backend_url);
     replacement.proxy_url.clone_from(&current.proxy_url);
     replacement.appearance.clone_from(&current.appearance);
     replacement.zoom_factor = normalize_zoom_factor(current.zoom_factor);
@@ -400,18 +442,48 @@ pub fn update_store_dat_setting<R: Runtime, F>(app_handle: &AppHandle<R>, update
 where
     F: FnOnce(&mut Setting),
 {
+    try_update_store_dat_setting(app_handle, |setting| {
+        update(setting);
+        Ok(())
+    })
+    .expect("Failed to update store")
+}
+
+pub fn try_update_store_dat_setting<R: Runtime, F>(
+    app_handle: &AppHandle<R>,
+    update: F,
+) -> Result<Setting, String>
+where
+    F: FnOnce(&mut Setting) -> Result<(), String>,
+{
     let (setting, value) = {
         let _guard = setting_write_lock()
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let mut setting = read_store_dat_setting(app_handle);
-        update(&mut setting);
+        let store = app_handle
+            .store(store_dat_file_name())
+            .map_err(|error| format!("SETTING_LOAD_FAILED: {error}"))?;
+        let previous = store.get(STORE_SETTING_KEY);
+        let mut setting = setting_from_value(previous.as_ref());
+        update(&mut setting)?;
         normalize_setting(&mut setting);
-        let value = write_store_dat_setting(app_handle, &setting);
+        let value = serde_json::to_value(&setting)
+            .map_err(|error| format!("SETTING_SAVE_FAILED: {error}"))?;
+        store.set(STORE_SETTING_KEY, value.clone());
+        if let Err(error) = store.save() {
+            if let Some(previous) = previous {
+                store.set(STORE_SETTING_KEY, previous);
+            } else {
+                store.delete(STORE_SETTING_KEY);
+            }
+            return Err(format!("SETTING_SAVE_FAILED: {error}"));
+        }
         (setting, value)
     };
-    emit_setting(app_handle, &value);
-    setting
+    if let Err(error) = app_handle.emit("setting_updated", &value) {
+        log::warn!("SETTING_EVENT_FAILED: {error}");
+    }
+    Ok(setting)
 }
 
 /// 泛型 `Runtime`：允许从非 Wry 具体化的窗口句柄（如工具函数的
@@ -451,10 +523,52 @@ mod tests {
     };
 
     #[test]
+    fn explicit_test_environment_survives_save_and_reload() {
+        let mut setting = Setting::default();
+        setting.select_backend_environment("test").unwrap();
+        let value = serde_json::to_value(&setting).unwrap();
+        let restored = setting_from_value(Some(&value));
+        assert_eq!(restored.backend_environment.as_deref(), Some("test"));
+        assert_eq!(restored.auth_api_base_url(), "http://bcw-test.jinmit.com");
+        assert_eq!(restored.model_backend_url, "http://bcw-test.jinmit.com");
+    }
+
+    #[test]
+    fn production_selection_resets_both_backends() {
+        let mut setting = Setting::default();
+        setting.select_backend_environment("test").unwrap();
+        setting.select_backend_environment("production").unwrap();
+        assert_eq!(setting.backend_environment.as_deref(), Some("production"));
+        assert_eq!(setting.auth_api_base_url(), "https://ai-center.jinmit.com");
+        assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
+    }
+
+    #[test]
+    fn invalid_environment_does_not_change_saved_backends() {
+        let mut setting = Setting::default();
+        setting.select_backend_environment("test").unwrap();
+        assert_eq!(
+            setting.select_backend_environment("other"),
+            Err("BACKEND_ENVIRONMENT_INVALID".into())
+        );
+        assert_eq!(setting.backend_environment.as_deref(), Some("test"));
+        assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
+    }
+
+    #[test]
+    fn stale_setting_write_preserves_selected_environment() {
+        let mut current = Setting::default();
+        current.select_backend_environment("test").unwrap();
+        let replacement = preserve_persisted_fields(Setting::default(), &current);
+        assert_eq!(replacement.backend_environment.as_deref(), Some("test"));
+        assert_eq!(replacement.model_backend_url, "http://bcw-test.jinmit.com");
+    }
+
+    #[test]
     fn model_backend_defaults_to_the_configured_server() {
         assert_eq!(
             Setting::default().model_backend_url,
-            "http://bcw-test.jinmit.com"
+            "https://ai-center.jinmit.com"
         );
     }
 
@@ -467,7 +581,7 @@ mod tests {
             "language": "en-US"
         });
         let setting = setting_from_value(Some(&value));
-        assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
+        assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
         assert_eq!(setting.port, 4099);
         assert_eq!(setting.language, "en-US");
     }
@@ -484,7 +598,7 @@ mod tests {
             });
             for saved in [value.clone(), serde_json::Value::String(value.to_string())] {
                 let setting = setting_from_value(Some(&saved));
-                assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
+                assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
                 assert_eq!(setting.port, 4099);
             }
         }
@@ -492,7 +606,12 @@ mod tests {
 
     #[test]
     fn model_backend_migrates_the_previous_default_server() {
-        for backend in ["http://192.168.0.225:8099", " http://192.168.0.225:8099/ "] {
+        for backend in [
+            "http://192.168.0.225:8099",
+            " http://192.168.0.225:8099/ ",
+            "http://bcw-test.jinmit.com",
+            " http://bcw-test.jinmit.com/ ",
+        ] {
             let value = serde_json::json!({
                 "installed": true,
                 "port": 4099,
@@ -502,7 +621,7 @@ mod tests {
             });
             for saved in [value.clone(), serde_json::Value::String(value.to_string())] {
                 let setting = setting_from_value(Some(&saved));
-                assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
+                assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
                 assert_eq!(setting.port, 4099);
                 assert_eq!(setting.language, "en-US");
             }
@@ -526,7 +645,7 @@ mod tests {
         assert_eq!(env.len(), 1);
         assert_eq!(
             env.get("DSH_MODEL_BACKEND_URL").map(String::as_str),
-            Some("http://bcw-test.jinmit.com")
+            Some("https://ai-center.jinmit.com")
         );
     }
 
