@@ -5,6 +5,8 @@
  * 写入缓存都按同一份字面量操作，散落各处会出现「失效不生效」的静默 bug。
  */
 export const queryKeys = {
+  devBuild: ['dev_build'] as const,
+  backendEnvironment: ['backend_environment'] as const,
   authSession: ['auth_session'] as const,
   authQr: (loginId: number | undefined) => ['auth_qr', loginId] as const,
   appIdentifier: ['app_identifier'] as const,

@@ -1,18 +1,20 @@
 # 桌面端钉钉扫码登录（方式 B）
 
-默认请求域名为 `http://bcw-test.jinmit.com`。所有登录网络请求均由 Rust 发起，不经过浏览器 fetch、Vite 代理或 Cookie 会话。
+默认请求域名为 `https://ai-center.jinmit.com`。所有登录网络请求均由 Rust 发起，不经过浏览器 fetch、Vite 代理或 Cookie 会话。
 
 登录页保留“钉钉 / 企业微信”切换，默认展示钉钉。切换时按所选平台调用 `begin(platform)`，两平台均使用 `qrcode` 原样编码后端 `authUrl`，不加载远程授权页 iframe。
 
 项目根目录 `.cargo/config.toml` 已配置 rsproxy 的 Cargo 稀疏镜像，`pnpm tauri dev` 启动的 Cargo 会自动使用该配置，无需额外传入临时 `--config` 参数；配置仅作用于本项目。
 
-更换域名时，通过进程环境变量传入后启动桌面端：
+仅开发构建（Rust `debug_assertions` 开启）在登录页右上角和设置页显示“后端环境”入口，可切换正式／测试环境。正式构建隐藏入口，原生切换命令返回 `BACKEND_ENVIRONMENT_DEV_ONLY`，在退出登录、保存配置或重启之前拒绝执行。正式地址为 `https://ai-center.jinmit.com`，测试地址为 `http://bcw-test.jinmit.com`。选择后点击“切换并重启”，应用会清除当前登录态、同步保存登录与模型后台地址，再重启应用；请先保存工作。
+
+界面选择持久化后优先于 `DSH_AUTH_API_BASE_URL`。尚未在界面选择环境时，仍可通过进程环境变量指定自定义登录域名：
 
 ```sh
-DSH_AUTH_API_BASE_URL=http://bcw-test.jinmit.com pnpm tauri dev
+DSH_AUTH_API_BASE_URL=https://ai-center.jinmit.com pnpm tauri dev
 ```
 
-仅修改 `.env` 不会修改已经启动的 Rust 进程；打包后的应用也使用该进程环境变量，未设置时使用上述默认域名。
+仅修改 `.env` 不会修改已经启动的 Rust 进程。切换环境不修改 OSS 更新源；系统凭据仍按登录域名隔离。
 
 请求由 Rust 发起，浏览器 Network 面板看不到。若 `/desktop/api/begin` 返回 JSON 中缺少顶层 `authUrl`，需由后端补齐方式 B 的返回字段。
 

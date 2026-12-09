@@ -65,6 +65,51 @@ pub fn desktop_auth_api_base(auth: tauri::State<'_, Arc<AuthService>>) -> Result
     auth.api_base()
 }
 
+#[derive(serde::Serialize)]
+pub struct BackendEnvironment {
+    environment: Option<&'static str>,
+    url: String,
+}
+
+#[tauri::command]
+pub fn desktop_backend_environment(
+    auth: tauri::State<'_, Arc<AuthService>>,
+) -> Result<BackendEnvironment, String> {
+    let url = auth.api_base()?;
+    let environment = match url.as_str() {
+        crate::config::DEFAULT_API_BASE_URL => Some("production"),
+        crate::config::TEST_API_BASE_URL => Some("test"),
+        _ => None,
+    };
+    Ok(BackendEnvironment { environment, url })
+}
+
+#[tauri::command]
+pub async fn desktop_switch_backend_environment<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    auth: tauri::State<'_, Arc<AuthService>>,
+    environment: String,
+) -> Result<(), String> {
+    ensure_backend_switch_allowed(cfg!(debug_assertions))?;
+    crate::config::backend_environment_url(&environment)?;
+    let id = auth.logout().await?;
+    app.emit("desktop-auth-logged-out", id)
+        .map_err(|_| "DESKTOP_AUTH_EVENT_FAILED")?;
+    crate::config::try_update_store_dat_setting(&app, |setting| {
+        setting.select_backend_environment(&environment)
+    })?;
+    app.request_restart();
+    Ok(())
+}
+
+fn ensure_backend_switch_allowed(development: bool) -> Result<(), String> {
+    if development {
+        Ok(())
+    } else {
+        Err("BACKEND_ENVIRONMENT_DEV_ONLY".into())
+    }
+}
+
 #[tauri::command]
 pub async fn desktop_auth_request(
     auth: tauri::State<'_, Arc<AuthService>>,
@@ -137,6 +182,19 @@ mod tests {
     use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
 
     #[test]
+    fn release_build_rejects_backend_environment_switching() {
+        assert_eq!(
+            ensure_backend_switch_allowed(false),
+            Err("BACKEND_ENVIRONMENT_DEV_ONLY".into())
+        );
+    }
+
+    #[test]
+    fn development_build_allows_backend_environment_switching() {
+        assert_eq!(ensure_backend_switch_allowed(true), Ok(()));
+    }
+
+    #[test]
     fn remote_iframe_cannot_reach_token_command_but_local_shell_can() {
         let reached = Arc::new(AtomicBool::new(false));
         let dispatched = reached.clone();
@@ -146,7 +204,8 @@ mod tests {
             desktop_auth_upload,
             desktop_install_employee_skill,
             desktop_update_employee_skill,
-            desktop_auth_employee
+            desktop_auth_employee,
+            desktop_switch_backend_environment
         ];
         let app = mock_builder()
             .manage(Arc::new(AuthService::for_test()))
@@ -166,13 +225,16 @@ mod tests {
             "desktop_install_employee_skill",
             "desktop_update_employee_skill",
             "desktop_auth_employee",
+            "desktop_switch_backend_environment",
         ] {
             for (origin, allowed) in [
                 ("http://127.0.0.1:3081", false),
                 ("tauri://localhost", true),
             ] {
                 reached.store(false, Ordering::Relaxed);
-                let body = if command == "desktop_auth_upload" {
+                let body = if command == "desktop_switch_backend_environment" {
+                    serde_json::json!({ "environment": "invalid" })
+                } else if command == "desktop_auth_upload" {
                     serde_json::json!({
                         "path": "/api/employee-skills/upload",
                         "fileName": "demo.zip",
@@ -207,7 +269,16 @@ mod tests {
                 .unwrap();
                 assert_eq!(reached.load(Ordering::Relaxed), allowed);
                 if allowed {
-                    assert_eq!(error, "DESKTOP_AUTH_SESSION_MISSING");
+                    let expected = if command == "desktop_switch_backend_environment" {
+                        if cfg!(debug_assertions) {
+                            "BACKEND_ENVIRONMENT_INVALID"
+                        } else {
+                            "BACKEND_ENVIRONMENT_DEV_ONLY"
+                        }
+                    } else {
+                        "DESKTOP_AUTH_SESSION_MISSING"
+                    };
+                    assert_eq!(error, expected);
                 } else {
                     assert!(error.as_str().unwrap().contains("not allowed"));
                 }

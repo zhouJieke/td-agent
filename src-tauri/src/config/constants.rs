@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+pub const DEFAULT_API_BASE_URL: &str = "https://ai-center.jinmit.com";
+pub const TEST_API_BASE_URL: &str = "http://bcw-test.jinmit.com";
+
 pub const RUNTIME_DOWNLOAD_BASE_URL: &str = "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent";
 
 /// 捆绑的 Node.js 运行时版本（满足当前 DSH 的 v22.19.0+ 或 v24+ 要求）
@@ -139,7 +142,8 @@ pub const LOOPBACK_CONNECT_TIMEOUT: Duration = Duration::from_millis(250);
 /// spawn → 客户端模块就绪超过该阈值时，日志给出 `STARTUP_SLOW` 归因（正常机器实测 5–8s）。
 pub const SLOW_STARTUP_THRESHOLD: Duration = Duration::from_secs(15);
 
-pub const PROXY_TEST_URL: &str = "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/desktop/latest.json";
+pub const PROXY_TEST_URL: &str =
+    "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/desktop/latest.json";
 
 /// 代理连通性测试的整体请求截止时间（reqwest `.timeout()`：从开始建连到响应头读完）。
 ///

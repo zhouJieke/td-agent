@@ -27,7 +27,7 @@ vi.mock('@/utils/toast', () => ({ toast: vi.fn() }))
 const clients: QueryClient[] = []
 const session = { employeeNumber: 'TD000001', employeeName: '张三', expiresAt: 1800000000000 }
 const qr = { loginId: 1, authUrl: 'https://login.dingtalk.com/oauth2/auth?state=one&client_id=desktop' }
-const wecomQr = { loginId: 2, authUrl: 'https://login.work.weixin.qq.com/wwlogin/sso/login?login_type=CorpApp&appid=ww1&agentid=100&state=two&redirect_uri=https%3A%2F%2Fbcw-test.jinmit.com%2Fdesktop%2Fcb' }
+const wecomQr = { loginId: 2, authUrl: 'https://login.work.weixin.qq.com/wwlogin/sso/login?login_type=CorpApp&appid=ww1&agentid=100&state=two&redirect_uri=https%3A%2F%2Fai-center.jinmit.com%2Fdesktop%2Fcb' }
 
 function renderPage(children: ReactNode = <Login onContinue={vi.fn()} />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -373,7 +373,14 @@ describe('桌面钉钉扫码登录', () => {
   })
 
   it('凭据库读取失败时提供可重试提示', async () => {
-    ipc.invoke.mockRejectedValueOnce('DESKTOP_AUTH_VAULT_UNAVAILABLE')
+    const invoke = ipc.invoke.getMockImplementation()!
+    ipc.invoke.mockImplementation((command, args) => {
+      if (command === 'desktop_auth_session') {
+        ipc.invoke.mockImplementation(invoke)
+        return Promise.reject(new Error('DESKTOP_AUTH_VAULT_UNAVAILABLE'))
+      }
+      return invoke(command, args)
+    })
     renderPage()
     await screen.findByText('login.vault_failed')
     expect(ipc.invoke.mock.calls.filter(([name]) => name === 'desktop_auth_begin')).toHaveLength(0)

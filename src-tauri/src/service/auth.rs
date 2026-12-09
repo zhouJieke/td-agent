@@ -34,7 +34,13 @@ pub struct AuthService {
 impl Default for AuthService {
     fn default() -> Self {
         let endpoint = std::env::var("DSH_AUTH_API_BASE_URL")
-            .unwrap_or_else(|_| "http://bcw-test.jinmit.com".into());
+            .unwrap_or_else(|_| crate::config::DEFAULT_API_BASE_URL.into());
+        Self::with_endpoint(endpoint)
+    }
+}
+
+impl AuthService {
+    pub fn with_endpoint(endpoint: String) -> Self {
         let environment = if cfg!(debug_assertions) {
             "debug"
         } else {
@@ -188,7 +194,7 @@ impl AuthService {
         let url = Url::parse(
             self.endpoint
                 .as_deref()
-                .unwrap_or("http://bcw-test.jinmit.com"),
+                .unwrap_or(crate::config::DEFAULT_API_BASE_URL),
         )
         .map_err(|_| "DESKTOP_AUTH_CONFIG_INVALID")?;
         if !matches!(url.scheme(), "http" | "https")

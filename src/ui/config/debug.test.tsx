@@ -22,6 +22,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'zh-CN', changeLanguage: vi.fn() } }),
 }))
 vi.mock('@/hooks/use-listen', () => ({ useListen: () => {} }))
+vi.mock('@/ui/config/components/backend-environment', () => ({ BackendEnvironmentSwitch: () => null }))
 vi.mock('@/ui/config/components/close-action', () => ({ ConfigCloseAction: () => null }))
 vi.mock('@/ui/config/components/auto-update', () => ({ ConfigAutoUpdate: () => null }))
 vi.mock('@/ui/config/components/launch-on-login', () => ({ ConfigLaunchOnLogin: () => null }))
