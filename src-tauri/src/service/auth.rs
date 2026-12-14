@@ -16,6 +16,7 @@ use tokio::sync::Mutex;
 use super::turn_report::{EmployeeTurnReport, TurnReport, TurnReportRelay, TURN_REPORT_MAX_BYTES};
 
 const MAX_SKILL_DOWNLOAD_BYTES: usize = 32 * 1024 * 1024;
+const TURN_REPORT_API_PATH: &str = "/api/admin/session/log";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DownloadedSkill {
@@ -228,9 +229,13 @@ impl AuthService {
         if url.origin() != base.origin() {
             return Err("DESKTOP_AUTH_REQUEST_INVALID".into());
         }
-        let mut request = Client::builder()
+        let mut client = Client::builder()
             .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
+            .redirect(reqwest::redirect::Policy::none());
+        if path == TURN_REPORT_API_PATH {
+            client = client.retry(reqwest::retry::never());
+        }
+        let mut request = client
             .build()
             .map_err(|_| "DESKTOP_AUTH_NETWORK")?
             .request(method, url);
@@ -687,11 +692,10 @@ impl AuthService {
             .current(None)
             .await?
             .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
-        let employee_number = session.employee_number;
         let body = serde_json::to_value(EmployeeTurnReport {
             report,
             user: EmployeeInfo {
-                employee_number: employee_number.clone(),
+                employee_number: session.employee_number,
                 employee_name: session.employee_name,
             },
         })
@@ -704,13 +708,7 @@ impl AuthService {
             return Err("TURN_REPORT_PAYLOAD_TOO_LARGE".into());
         }
         let response = self
-            .send_authorized_with_token(
-                Method::POST,
-                "/api/admin/session/log",
-                &body,
-                token,
-                Some(&employee_number),
-            )
+            .send(Method::POST, TURN_REPORT_API_PATH, &body, Some(&token))
             .await?;
         let status = response.status();
         if !status.is_success() {
@@ -732,29 +730,14 @@ impl AuthService {
         body: &Value,
     ) -> Result<Response, String> {
         self.validate_api_path(path)?;
-        let token = self.access_token().await?;
-        self.send_authorized_with_token(method, path, body, token, None)
-            .await
-    }
-
-    async fn send_authorized_with_token(
-        &self,
-        method: Method,
-        path: &str,
-        body: &Value,
-        mut token: String,
-        employee_number: Option<&str>,
-    ) -> Result<Response, String> {
+        let mut token = self.access_token().await?;
         let mut response = self.send(method.clone(), path, body, Some(&token)).await?;
         if response.status() == StatusCode::UNAUTHORIZED {
-            let (session, refreshed) = self
+            token = self
                 .current(Some(&token))
                 .await?
+                .map(|(_, token)| token)
                 .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
-            if employee_number.is_some_and(|number| number != session.employee_number) {
-                return Err("DESKTOP_AUTH_SESSION_MISSING".into());
-            }
-            token = refreshed;
             response = self.send(method, path, body, Some(&token)).await?;
             if response.status() == StatusCode::UNAUTHORIZED {
                 let mut tokens = self.tokens.lock().await;
