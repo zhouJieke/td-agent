@@ -1057,6 +1057,9 @@ importers:
       dsh-tauri-token-stats:
         specifier: workspace:*
         version: link:../dsh-tauri-token-stats
+      dsh-tauri-turn-report:
+        specifier: workspace:*
+        version: link:../dsh-tauri-turn-report
       dsh-tauri-ui:
         specifier: workspace:*
         version: link:../dsh-tauri-ui
@@ -1365,6 +1368,28 @@ importers:
       typescript:
         specifier: catalog:cli
         version: 5.8.3
+
+  packages/dsh-tauri-turn-report:
+    dependencies:
+      dsh-tauri:
+        specifier: workspace:*
+        version: link:../dsh-tauri
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: catalog:dsh
+        version: 4.0.5(@deepseek-ai/cordis-plugin-include@1.0.10)(@deepseek-ai/cordis-plugin-loader@1.0.6)
+      '@deepseek-ai/dsh-agent':
+        specifier: catalog:dsh
+        version: 0.2.1-rc.2(ba922ad4037e40def714bb7e19d35103)
+      '@deepseek-ai/dsh-session':
+        specifier: catalog:dsh
+        version: 0.2.1-rc.2(@deepseek-ai/cordis@4.0.5)(@deepseek-ai/dsh-scope@0.2.1-rc.2(@deepseek-ai/cordis@4.0.5))
+      dsh-tauri-tsdown:
+        specifier: workspace:*
+        version: link:../dsh-tauri-tsdown
+      tsdown:
+        specifier: catalog:cli
+        version: 0.17.4(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(oxc-resolver@11.24.2)(publint@0.3.24)(synckit@0.11.13)(typescript@5.8.3)
 
   packages/dsh-tauri-ui:
     dependencies:

@@ -1,0 +1,35 @@
+{
+  "name": "dsh-tauri-turn-report",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "将已结束的问答轮次以轻量摘要同步到桌面端后台。",
+  "license": "MIT",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["cordis.patch.yml", "dist"],
+  "engines": {
+    "dsh": ">=0.2.1-rc.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch"
+  },
+  "dependencies": {
+    "dsh-tauri": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "catalog:dsh",
+    "@deepseek-ai/dsh-agent": "catalog:dsh",
+    "@deepseek-ai/dsh-session": "catalog:dsh",
+    "dsh-tauri-tsdown": "workspace:*",
+    "tsdown": "catalog:cli"
+  }
+}

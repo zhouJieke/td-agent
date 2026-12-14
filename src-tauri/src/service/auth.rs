@@ -13,6 +13,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 
+use super::turn_report::{EmployeeTurnReport, TurnReport, TurnReportRelay, TURN_REPORT_MAX_BYTES};
+
 const MAX_SKILL_DOWNLOAD_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,6 +31,7 @@ pub struct AuthService {
     endpoint: Option<String>,
     vault: Arc<dyn CredentialVault>,
     model_backend: Mutex<Option<super::model_backend::ModelBackendProxy>>,
+    turn_report_relay: tokio::sync::OnceCell<TurnReportRelay>,
 }
 
 impl Default for AuthService {
@@ -57,6 +60,7 @@ impl AuthService {
             invalidated: AtomicBool::new(false),
             endpoint: Some(endpoint),
             model_backend: Mutex::new(None),
+            turn_report_relay: tokio::sync::OnceCell::new(),
             vault: Arc::new(SystemVault {
                 service: format!(
                     "{}.desktop-auth.{environment}.{}",
@@ -667,6 +671,60 @@ impl AuthService {
             .to_string())
     }
 
+    pub(crate) async fn turn_report_relay_url(self: &Arc<Self>) -> Result<Option<String>, String> {
+        if self.api_base()? != crate::config::TEST_API_BASE_URL {
+            return Ok(None);
+        }
+        let relay = self
+            .turn_report_relay
+            .get_or_try_init(|| TurnReportRelay::start(Arc::downgrade(self)))
+            .await?;
+        Ok(Some(relay.url.clone()))
+    }
+
+    pub(super) async fn submit_turn_report(&self, report: TurnReport) -> Result<(), String> {
+        let (session, token) = self
+            .current(None)
+            .await?
+            .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
+        let employee_number = session.employee_number;
+        let body = serde_json::to_value(EmployeeTurnReport {
+            report,
+            user: EmployeeInfo {
+                employee_number: employee_number.clone(),
+                employee_name: session.employee_name,
+            },
+        })
+        .map_err(|_| "TURN_REPORT_PAYLOAD_INVALID")?;
+        if serde_json::to_vec(&body)
+            .map_err(|_| "TURN_REPORT_PAYLOAD_INVALID")?
+            .len()
+            > TURN_REPORT_MAX_BYTES
+        {
+            return Err("TURN_REPORT_PAYLOAD_TOO_LARGE".into());
+        }
+        let response = self
+            .send_authorized_with_token(
+                Method::POST,
+                "/api/admin/session/log",
+                &body,
+                token,
+                Some(&employee_number),
+            )
+            .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(format!("DESKTOP_AUTH_HTTP_{}", status.as_u16()));
+        }
+        if status != StatusCode::NO_CONTENT && response.content_length() != Some(0) {
+            let result = read_json::<Value>(response).await?;
+            if result.get("code").and_then(Value::as_i64) != Some(0) {
+                return Err("TURN_REPORT_BACKEND_REJECTED".into());
+            }
+        }
+        Ok(())
+    }
+
     async fn send_authorized(
         &self,
         method: Method,
@@ -674,14 +732,29 @@ impl AuthService {
         body: &Value,
     ) -> Result<Response, String> {
         self.validate_api_path(path)?;
-        let mut token = self.access_token().await?;
+        let token = self.access_token().await?;
+        self.send_authorized_with_token(method, path, body, token, None)
+            .await
+    }
+
+    async fn send_authorized_with_token(
+        &self,
+        method: Method,
+        path: &str,
+        body: &Value,
+        mut token: String,
+        employee_number: Option<&str>,
+    ) -> Result<Response, String> {
         let mut response = self.send(method.clone(), path, body, Some(&token)).await?;
         if response.status() == StatusCode::UNAUTHORIZED {
-            token = self
+            let (session, refreshed) = self
                 .current(Some(&token))
                 .await?
-                .map(|(_, token)| token)
                 .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
+            if employee_number.is_some_and(|number| number != session.employee_number) {
+                return Err("DESKTOP_AUTH_SESSION_MISSING".into());
+            }
+            token = refreshed;
             response = self.send(method, path, body, Some(&token)).await?;
             if response.status() == StatusCode::UNAUTHORIZED {
                 let mut tokens = self.tokens.lock().await;

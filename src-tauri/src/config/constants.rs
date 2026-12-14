@@ -1,7 +1,8 @@
 use std::time::Duration;
 
-pub const DEFAULT_API_BASE_URL: &str = "https://ai-center.jinmit.com";
+pub const PRODUCTION_API_BASE_URL: &str = "https://ai-center.jinmit.com";
 pub const TEST_API_BASE_URL: &str = "http://bcw-test.jinmit.com";
+pub const DEFAULT_API_BASE_URL: &str = TEST_API_BASE_URL;
 
 pub const RUNTIME_DOWNLOAD_BASE_URL: &str = "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent";
 

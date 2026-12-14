@@ -13,5 +13,6 @@ pub mod plugin;
 pub mod profile;
 pub mod scheduler;
 pub mod skill;
+mod turn_report;
 pub mod update;
 pub mod workflow;

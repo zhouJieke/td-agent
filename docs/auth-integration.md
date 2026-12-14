@@ -1,6 +1,6 @@
 # 桌面端钉钉扫码登录（方式 B）
 
-默认请求域名为 `https://ai-center.jinmit.com`。所有登录网络请求均由 Rust 发起，不经过浏览器 fetch、Vite 代理或 Cookie 会话。
+登录与模型后台的默认请求地址为 `http://bcw-test.jinmit.com`。旧测试模型地址 `http://192.168.0.225:8099` 及未明确选择正式环境时保存的旧默认模型地址会迁移到此地址。界面中主动选择的正式环境仍会保留。所有登录网络请求均由 Rust 发起，不经过浏览器 fetch、Vite 代理或 Cookie 会话。
 
 登录页保留“钉钉 / 企业微信”切换，默认展示钉钉。切换时按所选平台调用 `begin(platform)`，两平台均使用 `qrcode` 原样编码后端 `authUrl`，不加载远程授权页 iframe。
 
@@ -11,7 +11,7 @@
 界面选择持久化后优先于 `DSH_AUTH_API_BASE_URL`。尚未在界面选择环境时，仍可通过进程环境变量指定自定义登录域名：
 
 ```sh
-DSH_AUTH_API_BASE_URL=https://ai-center.jinmit.com pnpm tauri dev
+DSH_AUTH_API_BASE_URL=http://bcw-test.jinmit.com pnpm tauri dev
 ```
 
 仅修改 `.env` 不会修改已经启动的 Rust 进程。切换环境不修改 OSS 更新源；系统凭据仍按登录域名隔离。

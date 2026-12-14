@@ -167,7 +167,7 @@ pub fn normalize_backup_retention(retention_count: u32) -> u32 {
 
 pub fn backend_environment_url(environment: &str) -> Result<&'static str, String> {
     match environment {
-        "production" => Ok(DEFAULT_API_BASE_URL),
+        "production" => Ok(PRODUCTION_API_BASE_URL),
         "test" => Ok(TEST_API_BASE_URL),
         _ => Err("BACKEND_ENVIRONMENT_INVALID".into()),
     }
@@ -200,8 +200,8 @@ fn normalize_setting(setting: &mut Setting) {
             Ok(url)
                 if url.is_empty()
                     || url == "http://192.168.0.225:8099"
-                    || (url == TEST_API_BASE_URL
-                        && setting.backend_environment.as_deref() != Some("test")) =>
+                    || (url == PRODUCTION_API_BASE_URL
+                        && setting.backend_environment.as_deref() != Some("production")) =>
             {
                 default_model_backend_url()
             }
@@ -568,7 +568,7 @@ mod tests {
     fn model_backend_defaults_to_the_configured_server() {
         assert_eq!(
             Setting::default().model_backend_url,
-            "https://ai-center.jinmit.com"
+            "http://bcw-test.jinmit.com"
         );
     }
 
@@ -581,7 +581,7 @@ mod tests {
             "language": "en-US"
         });
         let setting = setting_from_value(Some(&value));
-        assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
+        assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
         assert_eq!(setting.port, 4099);
         assert_eq!(setting.language, "en-US");
     }
@@ -598,7 +598,7 @@ mod tests {
             });
             for saved in [value.clone(), serde_json::Value::String(value.to_string())] {
                 let setting = setting_from_value(Some(&saved));
-                assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
+                assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
                 assert_eq!(setting.port, 4099);
             }
         }
@@ -609,8 +609,8 @@ mod tests {
         for backend in [
             "http://192.168.0.225:8099",
             " http://192.168.0.225:8099/ ",
-            "http://bcw-test.jinmit.com",
-            " http://bcw-test.jinmit.com/ ",
+            "https://ai-center.jinmit.com",
+            " https://ai-center.jinmit.com/ ",
         ] {
             let value = serde_json::json!({
                 "installed": true,
@@ -621,7 +621,7 @@ mod tests {
             });
             for saved in [value.clone(), serde_json::Value::String(value.to_string())] {
                 let setting = setting_from_value(Some(&saved));
-                assert_eq!(setting.model_backend_url, "https://ai-center.jinmit.com");
+                assert_eq!(setting.model_backend_url, "http://bcw-test.jinmit.com");
                 assert_eq!(setting.port, 4099);
                 assert_eq!(setting.language, "en-US");
             }
@@ -645,7 +645,7 @@ mod tests {
         assert_eq!(env.len(), 1);
         assert_eq!(
             env.get("DSH_MODEL_BACKEND_URL").map(String::as_str),
-            Some("https://ai-center.jinmit.com")
+            Some("http://bcw-test.jinmit.com")
         );
     }
 

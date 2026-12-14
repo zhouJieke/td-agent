@@ -186,6 +186,12 @@
         "spec": "dsh-tauri-notification",
         "name": "DSH Tauri Notification",
         "repo": "https://github.com/dsh-tauri-desk/deepseek-harness-desktop/tree/main/packages/dsh-tauri-notification"
+      },
+      {
+        "id": "dsh-tauri-turn-report",
+        "spec": "dsh-tauri-turn-report",
+        "name": "DSH Tauri Turn Report",
+        "repo": "https://github.com/dsh-tauri-desk/deepseek-harness-desktop/tree/main/packages/dsh-tauri-turn-report"
       }
     ],
     "preset": [

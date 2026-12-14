@@ -77,7 +77,7 @@ pub fn desktop_backend_environment(
 ) -> Result<BackendEnvironment, String> {
     let url = auth.api_base()?;
     let environment = match url.as_str() {
-        crate::config::DEFAULT_API_BASE_URL => Some("production"),
+        crate::config::PRODUCTION_API_BASE_URL => Some("production"),
         crate::config::TEST_API_BASE_URL => Some("test"),
         _ => None,
     };
