@@ -251,19 +251,9 @@ pub(super) fn prepare(
         ("composer workspace-less patch", patch::composer::apply_at),
         ("desktop branding patch", patch::branding::apply_at),
         (
-            "conversation draft compatibility patch",
-            patch::conversation_draft::apply_at,
-        ),
-        (
             "scroll follow reduced-motion patch",
             patch::scroll_follow::apply_at,
         ),
-        (
-            "chat follow anchor patch",
-            patch::chat_follow_anchor::apply_at,
-        ),
-        ("mobile composer patch", patch::mobile_composer::apply_at),
-        ("mobile sidebar patch", patch::mobile_sidebar::apply_at),
         ("SessionStore.remove patch", patch::session::apply_at),
         ("pi-ai session header patch", patch::llm_session::apply_at),
         (

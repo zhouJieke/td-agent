@@ -379,14 +379,6 @@ pub fn install_macos_menu(app: &crate::AppHandle<ElectronRuntime>) -> tauri::Res
         ],
     )?;
 
-    let about = MenuItem::with_id(
-        app,
-        "desktop-about",
-        crate::config::i18n::t("menu.about"),
-        true,
-        None::<&str>,
-    )?;
-    let about_separator = PredefinedMenuItem::separator(app)?;
     let check_update = MenuItem::with_id(
         app,
         "desktop-check-update",
@@ -414,8 +406,6 @@ pub fn install_macos_menu(app: &crate::AppHandle<ElectronRuntime>) -> tauri::Res
         app_name,
         true,
         &[
-            &about,
-            &about_separator,
             &config,
             &check_update,
             &settings_separator,
@@ -1899,7 +1889,6 @@ pub fn builder() -> tauri::Builder<ElectronRuntime> {
                 }
             }
             "desktop-config"
-            | "desktop-about"
             | "desktop-copy-run-logs"
             | "desktop-toggle-devtools"
             | "desktop-check-update"

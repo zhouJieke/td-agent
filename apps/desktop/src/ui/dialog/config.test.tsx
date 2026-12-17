@@ -2,7 +2,7 @@
 import type { ConfigTab } from './config'
 import { OverlaysProvider, useOverlay } from '@overlastic/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -67,13 +67,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('配置面板的核心页', () => {
-  it('renders the local core panel', async () => {
-    await openConfig('harness')
-
-    expect(await screen.findByTestId('config-core-local')).toBeTruthy()
-  })
-
+describe('配置面板', () => {
   it('opens the environment tab after the data directory entry', async () => {
     await openConfig('application')
 

@@ -128,6 +128,12 @@ export default c([
       maxWidth: 'none !important',
     }),
   ]),
+  c('[data-slot="settings.section"] section[aria-labelledby$="-data"]', {
+    display: 'none',
+  }),
+  c(':is([class*="_viewsMore"], [class*="_moreAnchor"], [class*="_panelUnpin"], [data-slot="sidebar.right.tab.guide"] [class*="_entry"][aria-haspopup="menu"])', {
+    display: 'none !important',
+  }),
   c('[data-slot="conversation.chat.turnTail"]', [
     c('[class$="card"]', {
       borderRadius: '14px !important',

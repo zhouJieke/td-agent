@@ -4,8 +4,8 @@ import { getFrameStyle, getOverlayMarkedStyle, getSidebarStyle } from './style.u
 /**
  * `style.utils` 的跨代契约：0.1.7-rc.2 把弹层蒙版的底色从元素搬到了 `::after`
  * （并在那里做入场动画），只读元素自身会镜像出全透明——这里用最小 DOM 假实现
- * 锁住两代都能读出底色，且入场动效被镜像成同参数过渡。仓库未装 jsdom，
- * DOM 与 getComputedStyle 由 vi.stubGlobal 提供。
+ * 锁住两代都能读出底色，且入场动效被镜像成同参数过渡。`::after` 的伪元素样式必须由
+ * 测试侧给出，DOM 与 getComputedStyle 由 vi.stubGlobal 提供。
  */
 
 interface LayerSpec {
@@ -23,6 +23,7 @@ interface ElementSpec {
   after?: LayerSpec
   detached?: boolean
   inSlot?: boolean
+  hidden?: boolean
 }
 
 function computed(spec: LayerSpec): CSSStyleDeclaration {
@@ -37,10 +38,15 @@ function computed(spec: LayerSpec): CSSStyleDeclaration {
   } as unknown as CSSStyleDeclaration
 }
 
+function fixedParent(): Record<string, unknown> {
+  return { __position: 'fixed', hasAttribute: () => false, parentElement: null }
+}
+
 function element(spec: ElementSpec): Record<string, unknown> {
   return {
     __spec: spec,
-    parentElement: spec.detached === true ? null : { __position: 'fixed' },
+    hasAttribute: (name: string) => spec.hidden === true && name === 'hidden',
+    parentElement: spec.detached === true ? null : fixedParent(),
     closest: (selector: string) => (selector === '[data-slot]' && spec.inSlot === true ? {} : null),
   }
 }
@@ -134,6 +140,15 @@ describe('getOverlayMarkedStyle', () => {
   it('无蒙版时不产出镜像样式', () => {
     install([])
     expect(getOverlayMarkedStyle()).toBeNull()
+  })
+
+  it('跳过隐藏的蒙版，只镜像可见那个', () => {
+    install([
+      element({ hidden: true, own: { backgroundColor: 'rgba(0, 0, 0, 0.9)', background: 'rgba(0, 0, 0, 0.9)' } }),
+      element({ own: { backgroundColor: 'rgba(0, 0, 0, 0.24)', background: 'rgba(0, 0, 0, 0.24)' } }),
+    ])
+
+    expect(getOverlayMarkedStyle()?.background).toContain('rgba(0, 0, 0, 0.24)')
   })
 })
 

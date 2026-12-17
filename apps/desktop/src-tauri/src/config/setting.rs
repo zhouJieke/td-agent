@@ -218,9 +218,9 @@ pub fn default_local_plugin_hmr() -> bool {
     true
 }
 
-/// 核心引擎默认以 asar 归档分发：归档体积更小、解压更快，也是既有的安装形态。
+/// 自有 OSS 只托管目录形态的核心资产，默认随之保持目录核心。
 pub fn default_core_asar() -> bool {
-    true
+    false
 }
 
 /// 把外部或旧存储中的关闭行为收敛到白名单，未知值一律回落到默认行为。
@@ -585,7 +585,7 @@ where
             .map_err(|error| format!("SETTING_LOAD_FAILED: {error}"))?;
         let previous = store.get(STORE_SETTING_KEY);
         let mut setting = setting_from_value(previous.as_ref());
-        update(&mut setting)?;
+        update(&mut setting);
         normalize_setting(&mut setting);
         let value = write_store_dat_setting(app_handle, &setting)?;
         (setting, value)
@@ -1282,7 +1282,7 @@ mod tests {
     }
 
     #[test]
-    fn core_asar_defaults_on_and_survives_stale_full_writes() {
+    fn core_asar_defaults_off_and_survives_stale_full_writes() {
         let legacy: Setting = serde_json::from_value(serde_json::json!({
             "installed": true,
             "port": 3080,
@@ -1291,18 +1291,18 @@ mod tests {
         }))
         .expect("legacy setting should deserialize");
         assert!(
-            legacy.core_asar,
-            "旧配置缺失 core_asar 时应回落默认的 asar 核心，不能把老用户静默切到目录核心"
+            !legacy.core_asar,
+            "旧配置缺失 core_asar 时回落自有 OSS 实际托管的目录核心"
         );
 
         let current = Setting {
-            core_asar: false,
+            core_asar: true,
             ..Default::default()
         };
         let merged = preserve_persisted_fields(Setting::default(), &current);
         assert!(
-            !merged.core_asar,
-            "整对象写入不得把用户显式关闭的 ASAR 开关翻回开启"
+            merged.core_asar,
+            "整对象写入不得把用户显式开启的 ASAR 开关翻回关闭"
         );
     }
 

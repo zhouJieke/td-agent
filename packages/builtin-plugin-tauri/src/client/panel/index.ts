@@ -27,12 +27,19 @@ export interface PanelHandle {
 
 export function hidePanel(ctx: ClientContext, id: string, registrant: string): () => void {
   return ctx.slots.inject(PANEL_LIST_SLOT as never, () => {
-    const entry = ctx.slots.entriesOfSlot(PANEL_LIST_SLOT as never).find(item => item.options.id === id)
+    const entry = ctx.slots.entriesOfSlot(PANEL_LIST_SLOT as never)
+      .find(item => item.options.id === id) as
+      | { options: { priority?: number }, registrant?: string }
+      | undefined
+    // 同名条目只有在「更低 priority」时才会顶掉原条目（`entriesOfSlot` 按 priority 升序取头部）；
+    // 重复通知时本插件已经是头部条目，再注册一次会被核心按 id + priority 判重抛错。
+    if (entry?.registrant === registrant)
+      return () => {}
     return ctx.slots.register({
       ...entry?.options,
       name: PANEL_LIST_SLOT,
       id,
-      order: (entry?.options.order ?? 0) - 1,
+      priority: (entry?.options.priority ?? 0) - 1,
       registrant,
     } as never, () => createElement(
       'span',
@@ -44,26 +51,35 @@ export function hidePanel(ctx: ClientContext, id: string, registrant: string): (
 
 export function definePanel(ctx: ClientContext, entry: PanelEntry): PanelHandle {
   const { id } = entry
+  // 声明被重复通知（插件热重载、同名 slot 被多个父项声明）时注入回调会再跑一次，
+  // 核心对同 id / 同 key 的重复注册直接抛错，这里先查已占位的条目再注册。
+  const taken = (name: string, matches: (options: { id?: string, key?: string }) => boolean) =>
+    (ctx.slots.entriesOfSlot(name as never) as Array<{ options: { id?: string, key?: string } }>)
+      .some(item => matches(item.options))
   const disposers: Array<() => void> = [
-    ctx.slots.inject(PANEL_LIST_SLOT as never, () => ctx.slots.register(
-      {
-        name: PANEL_LIST_SLOT,
-        id,
-        order: entry.order ?? 0,
-        label: entry.label,
-        registrant: id,
-      } as never,
-      (props: PanelIconProps) => entry.icon(props),
-    )),
-    ctx.slots.inject(PANEL_MAIN_SLOT as never, () => ctx.slots.register(
-      {
-        name: PANEL_MAIN_SLOT,
-        key: id,
-        ...(entry.locale === undefined ? {} : { locale: entry.locale }),
-        registrant: id,
-      } as never,
-      entry.render as never,
-    )),
+    ctx.slots.inject(PANEL_LIST_SLOT as never, () => taken(PANEL_LIST_SLOT, options => options.id === id)
+      ? undefined
+      : ctx.slots.register(
+        {
+          name: PANEL_LIST_SLOT,
+          id,
+          order: entry.order ?? 0,
+          label: entry.label,
+          registrant: id,
+        } as never,
+        (props: PanelIconProps) => entry.icon(props),
+      )),
+    ctx.slots.inject(PANEL_MAIN_SLOT as never, () => taken(PANEL_MAIN_SLOT, options => options.key === id)
+      ? undefined
+      : ctx.slots.register(
+        {
+          name: PANEL_MAIN_SLOT,
+          key: id,
+          ...(entry.locale === undefined ? {} : { locale: entry.locale }),
+          registrant: id,
+        } as never,
+        entry.render as never,
+      )),
   ]
 
   let disposed = false

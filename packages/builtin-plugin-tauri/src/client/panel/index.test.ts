@@ -1,7 +1,7 @@
 import type { SlotComponent } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ComponentType } from 'react'
 import type { ClientContext } from '../types'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,7 @@ describe('hidePanel', () => {
 
     const restore = hidePanel(ctx, 'plugins', 'dsh-tauri-extension')
     const winner = core.entriesOfSlot('sidebar.panellist')[0]
-    expect(winner.options).toMatchObject({ id: 'plugins', label: 'Plugins', order: 39 })
+    expect(winner.options).toMatchObject({ id: 'plugins', label: 'Plugins', order: 40, priority: -1 })
     const markup = renderToStaticMarkup(createElement(winner.component as ComponentType))
     expect(markup).toContain('data-dsh-hidden-panel="plugins"')
     expect(markup).toContain('data-plugin="dsh-tauri-extension"')

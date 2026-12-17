@@ -27,49 +27,11 @@ const TRANSPORT_PATCHED: &str = r#"			const desktopMcpAuthProvider = auth === vo
 				token: async () => binding.remember(await auth.authProvider.token())
 			});"#;
 
-const NEGOTIATION_ANCHOR: &str = "versionNegotiation: { mode: \"auto\" }";
-const CONNECT_ANCHOR: &str = "await generation.connect(transport);";
-const CONNECT_PATCHED: &str = r#"try {
-				await generation.connect(transport);
-			} catch (error) {
-				if (disposed || config.transport !== "streamable-http" || generation.transport !== void 0 || !(error instanceof desktopMcpSdk.SdkHttpError) || error.code !== desktopMcpSdk.SdkErrorCode.EraNegotiationFailed || error.status !== 500) throw error;
-				transport = createTransport(config, ctx.credentials);
-				await generation.connect(transport, { prior: { kind: "legacy" } });
-			}"#;
-
 fn patch_source(source: &str) -> PatchOutcome {
-    if source.matches(CONNECT_PATCHED).count() > 1 {
-        return PatchOutcome::AnchorMissing;
-    }
-    let normalized = source.replacen(CONNECT_PATCHED, CONNECT_ANCHOR, 1);
-    let outcome = if normalized.contains(OAUTH_IMPORT) || normalized.contains("desktopMcpOAuth") {
-        patch_oauth_source(&normalized)
+    if source.contains(OAUTH_IMPORT) || source.contains("desktopMcpOAuth") {
+        patch_oauth_source(source)
     } else {
-        patch_fresh(&normalized)
-    };
-    let base = match outcome {
-        PatchOutcome::Patched(patched) => patched,
-        PatchOutcome::AlreadyPatched => normalized,
-        missing => return missing,
-    };
-    let patched = if base.contains(NEGOTIATION_ANCHOR) {
-        if base.matches(NEGOTIATION_ANCHOR).count() != 1
-            || base.matches(CONNECT_ANCHOR).count() != 1
-            || !base.starts_with(OAUTH_IMPORT)
-        {
-            return PatchOutcome::AnchorMissing;
-        }
-        base.replacen(CONNECT_ANCHOR, CONNECT_PATCHED, 1)
-    } else {
-        if source.contains(CONNECT_PATCHED) {
-            return PatchOutcome::AnchorMissing;
-        }
-        base
-    };
-    if patched == source {
-        PatchOutcome::AlreadyPatched
-    } else {
-        PatchOutcome::Patched(patched)
+        patch_fresh(source)
     }
 }
 
@@ -139,7 +101,7 @@ mod tests {
 
     fn oauth_prefix() -> String {
         format!(
-            "{OAUTH_IMPORT}async function startConnection(ctx, config, policy, status, oauth) {{\n{TRANSPORT_PATCHED}\nconst inject = [\"tools\"];\n\tctx.effect(() => dispose, \"mcp-client.connection\");\n{READY_PATCHED}\n\tif (outcome.error !== void 0 && config.failOnStartupError) throw new Error(\"failed\");\n}}"
+            "{OAUTH_IMPORT}async function startConnection(ctx, config, policy, status, oauth) {{\n{TRANSPORT_PATCHED}\nconst inject = [\"tools\"];\n\tctx.effect(() => dispose, \"mcp-client.connection\");\n{READY_PATCHED}\n\tif (outcome.error !== void 0 && config.failOnStartupError) throw new Error(\"failed\");\n}}\n"
         )
     }
 
@@ -154,26 +116,6 @@ mod tests {
         assert!(patched.ends_with(OAUTH_SOURCE));
         assert_eq!(patched.matches(OAUTH_SOURCE).count(), 1);
         assert_eq!(patch_source(&patched), PatchOutcome::AlreadyPatched);
-    }
-
-    #[test]
-    fn negotiation_fallback_patches_once_and_stays_idempotent() {
-        let source = oauth_prefix().replacen(
-            "const inject = [\"tools\"];",
-            &format!("{NEGOTIATION_ANCHOR}\n{CONNECT_ANCHOR}\nconst inject = [\"tools\"];"),
-            1,
-        ) + OAUTH_SOURCE;
-        let PatchOutcome::Patched(patched) = patch_source(&source) else {
-            panic!("expected negotiation fallback patch")
-        };
-        assert_eq!(patched.matches(CONNECT_PATCHED).count(), 1);
-        assert_eq!(patch_source(&patched), PatchOutcome::AlreadyPatched);
-        assert_eq!(
-            patch_source(
-                &source.replacen(CONNECT_ANCHOR, &format!("{CONNECT_ANCHOR}\n{CONNECT_ANCHOR}"), 1)
-            ),
-            PatchOutcome::AnchorMissing
-        );
     }
 
     #[test]

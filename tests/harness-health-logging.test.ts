@@ -3,7 +3,7 @@ import { checkHealthViaProxy } from '../apps/desktop/src/store/modules/harness/u
 
 const invokeMock = vi.hoisted(() => vi.fn())
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }))
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/core.js', () => ({ invoke: invokeMock }))
 
 describe('harness health probe logging', () => {
   afterEach(() => {
@@ -47,7 +47,7 @@ describe('harness health probe logging', () => {
    * 状态，同时仍留一行重试记录（启动慢的实证）。
    */
   it('marks a listening service without a boot page as a fast-retry state', async () => {
-    invokeMock.mockRejectedValue(new Error('HARNESS_NOT_READY: boot page returned 404 Not Found'))
+    invokeMock.mockRejectedValue(new Error('HARNESS_BOOT_MANIFEST_REQUEST_FAILED: boot page returned 404 Not Found'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const result = await checkHealthViaProxy()
@@ -71,7 +71,7 @@ describe('harness health probe logging', () => {
   })
 
   it('still records one retry line with the reason when the probe fails', async () => {
-    invokeMock.mockRejectedValue(new Error('HARNESS_NOT_READY: boot page returned 404 Not Found'))
+    invokeMock.mockRejectedValue(new Error('health check timeout'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     const result = await checkHealthViaProxy()
@@ -81,7 +81,7 @@ describe('harness health probe logging', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn).toHaveBeenCalledWith(
       '[Harness] health check failed, retrying:',
-      expect.objectContaining({ message: 'HARNESS_NOT_READY: boot page returned 404 Not Found' }),
+      expect.objectContaining({ message: 'health check timeout' }),
     )
   })
 })

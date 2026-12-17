@@ -61,18 +61,6 @@ export function MacOSMenuActions({
       case 'desktop-config':
         onOpenConfig('application')
         break
-      case 'desktop-profiles':
-        onOpenConfig('profiles')
-        break
-      case 'desktop-plugins':
-        onOpenConfig('plugins')
-        break
-      case 'desktop-harness':
-        onOpenConfig('harness')
-        break
-      case 'desktop-about':
-        helpActions.run('about')
-        break
       case 'desktop-toggle-devtools':
         helpActions.run('toggle-devtools')
         break

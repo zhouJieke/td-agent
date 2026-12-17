@@ -842,20 +842,8 @@ pub async fn launch(app_handle: crate::AppHandle) -> Result<(), String> {
     if let Err(e) = crate::service::patch::composer::apply(&app_handle) {
         log::warn!("composer workspace-less patch failed: {e}");
     }
-    if let Err(e) = crate::service::patch::conversation_draft::apply(&app_handle) {
-        log::warn!("conversation draft compatibility patch failed: {e}");
-    }
     if let Err(e) = crate::service::patch::scroll_follow::apply(&app_handle) {
         log::warn!("Scroll follow reduced-motion patch skipped: {e}");
-    }
-    if let Err(e) = crate::service::patch::chat_follow_anchor::apply(&app_handle) {
-        log::warn!("Chat follow anchor patch skipped: {e}");
-    }
-    if let Err(e) = crate::service::patch::mobile_composer::apply(&app_handle) {
-        log::warn!("mobile composer patch failed: {e}");
-    }
-    if let Err(e) = crate::service::patch::mobile_sidebar::apply(&app_handle) {
-        log::warn!("mobile sidebar patch failed: {e}");
     }
     // Expose an id-based SessionStore.remove facade so plugins can perform a
     // real in-memory teardown instead of leaving deleted sessions ungrouped.

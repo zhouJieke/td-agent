@@ -45,7 +45,9 @@ describe('internal plugin phase contract', () => {
   it('retains the active reason only for heartbeat events', () => {
     expect(internalPluginReason(payload('heartbeat'), 'active install', translate))
       .toBe('active install')
+    // 「done」不再产出文案：加载屏对 done 事件不更新 startupReason，
+    // 残留的活动文本必须被清空而不是继续顶着一句「正在安装」。
     expect(internalPluginReason(payload('done'), 'active install', translate))
-      .toBe('status.internal_done')
+      .toBe('')
   })
 })

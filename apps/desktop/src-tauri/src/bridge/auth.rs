@@ -11,7 +11,7 @@ pub async fn desktop_auth_employee(
 
 #[tauri::command]
 pub async fn desktop_auth_logout(
-    app: tauri::AppHandle,
+    app: crate::AppHandle,
     auth: tauri::State<'_, Arc<AuthService>>,
 ) -> Result<u64, String> {
     let id = auth.logout().await?;
@@ -22,7 +22,7 @@ pub async fn desktop_auth_logout(
 
 #[tauri::command]
 pub async fn desktop_auth_begin(
-    window: tauri::WebviewWindow,
+    window: crate::WebviewWindow,
     auth: tauri::State<'_, Arc<AuthService>>,
     platform: String,
 ) -> Result<Option<LoginQr>, String> {
@@ -31,7 +31,7 @@ pub async fn desktop_auth_begin(
 
 #[tauri::command]
 pub async fn desktop_auth_claim(
-    window: tauri::WebviewWindow,
+    window: crate::WebviewWindow,
     auth: tauri::State<'_, Arc<AuthService>>,
     login_id: u64,
 ) -> Result<ClaimResult, String> {
@@ -40,7 +40,7 @@ pub async fn desktop_auth_claim(
 
 #[tauri::command]
 pub async fn desktop_auth_cancel(
-    window: tauri::WebviewWindow,
+    window: crate::WebviewWindow,
     auth: tauri::State<'_, Arc<AuthService>>,
 ) -> Result<(), String> {
     auth.cancel(window.label()).await
@@ -96,7 +96,8 @@ pub async fn desktop_switch_backend_environment<R: tauri::Runtime>(
     app.emit("desktop-auth-logged-out", id)
         .map_err(|_| "DESKTOP_AUTH_EVENT_FAILED")?;
     crate::config::try_update_store_dat_setting(&app, |setting| {
-        setting.select_backend_environment(&environment)
+        // 上方 backend_environment_url 已校验，此处必然成功
+        let _ = setting.select_backend_environment(&environment);
     })?;
     app.request_restart();
     Ok(())

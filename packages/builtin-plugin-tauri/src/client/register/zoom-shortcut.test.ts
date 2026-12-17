@@ -2,29 +2,28 @@
  * register/zoom-shortcut.test.ts — 文档内缩放快捷键上报的回归测试。
  *
  * 锁住的契约（`apps/desktop/src/layout/shell.tsx` 的 `dsh://zoom-shortcut` 监听是接收方）：
- * 命中快捷键 → `preventDefault` + 上报动作；未命中不打扰页面。
+ * 命中快捷键 → `preventDefault` + 经壳层事件上报动作；未命中不打扰页面。
  */
-import type { ParentMessage } from '../types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { zoomShortcutFeature } from './zoom-shortcut'
 
 // 协议字面量按宿主侧 `apps/desktop/src/layout/shell.tsx` 的 `dsh://zoom-shortcut` 监听写死。
 const TYPE_ZOOM_SHORTCUT = 'dsh://zoom-shortcut'
 
+const { emit } = vi.hoisted(() => ({ emit: vi.fn(async () => {}) }))
+vi.mock('../service/tauri', () => ({ emit }))
+
 interface Dom {
-  sent: ParentMessage[]
+  sent: Array<{ type: string, action: string }>
   keydown: (event: Record<string, unknown>) => void
   listenerCount: () => number
   captured: () => boolean
 }
 
-/** 假 document：keydown 监听表 + 捕获标记；父窗口收 postMessage。 */
+/** 假 document：keydown 监听表 + 捕获标记；壳层事件收 emit。 */
 function stubDom(): Dom {
-  const sent: ParentMessage[] = []
   const listeners = new Set<(event: unknown) => void>()
   let captured = false
-  const parent = { postMessage: (message: ParentMessage) => sent.push(message) }
-  vi.stubGlobal('window', { parent, addEventListener: () => {}, removeEventListener: () => {} })
   vi.stubGlobal('document', {
     addEventListener: (_type: string, handler: (event: unknown) => void, options?: AddEventListenerOptions) => {
       captured = options?.capture === true
@@ -33,7 +32,9 @@ function stubDom(): Dom {
     removeEventListener: (_type: string, handler: (event: unknown) => void) => listeners.delete(handler),
   })
   return {
-    sent,
+    get sent() {
+      return emit.mock.calls.map(([type, payload]) => ({ type, ...payload as { action: string } }))
+    },
     keydown: (event) => {
       for (const handler of [...listeners])
         handler(event)
@@ -50,6 +51,7 @@ function keyEvent(key: string, modifiers: { ctrlKey?: boolean, metaKey?: boolean
 }
 
 afterEach(() => {
+  emit.mockClear()
   vi.unstubAllGlobals()
 })
 

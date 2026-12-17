@@ -84,14 +84,6 @@ export function HelpMenu({ onAction, onOpenShortcuts, shortcutRows, showUpdateAv
               </If>
             </span>
           </Dropdown.Item>
-          <Dropdown.Item
-            id="about"
-            data-testid="dsh-navbar-item-about"
-            textValue={t('menu.about')}
-            onAction={() => onAction('about')}
-          >
-            <Label>{t('menu.about')}</Label>
-          </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>

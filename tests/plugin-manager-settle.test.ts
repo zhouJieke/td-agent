@@ -16,7 +16,7 @@ const { invoke, restart, toast } = vi.hoisted(() => {
   }
 })
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke }))
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/core.js', () => ({ invoke }))
 vi.mock('../apps/desktop/src/store/modules/harness', () => ({ harness: { restart } }))
 vi.mock('@/utils/toast', () => ({ toast }))
 

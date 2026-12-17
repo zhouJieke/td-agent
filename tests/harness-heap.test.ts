@@ -11,7 +11,7 @@ import { readSource } from './setup/read-source'
 
 const invokeMock = vi.hoisted(() => vi.fn())
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }))
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/core.js', () => ({ invoke: invokeMock }))
 
 /** 报告者在 issue #699 里贴出的真实 FATAL 行（V8 堆耗尽） */
 const V8_HEAP_OOM_LINE = 'FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory'
@@ -40,8 +40,8 @@ function stubServiceLogTail(raw: string, effectiveLimitMb: number | null = null)
   invokeMock.mockImplementation(async (command: string) => {
     if (command === 'read_service_logs')
       return raw
-    if (command === 'get_effective_heap_limit_mb')
-      return effectiveLimitMb
+    if (command === 'get_heap_limit_info')
+      return effectiveLimitMb === null ? null : { effective_mb: effectiveLimitMb, runtime_max_mb: 4096, clamped: false }
     return undefined
   })
 }
@@ -70,7 +70,7 @@ describe('attachStartupDiagnostics heap exhaustion hint', () => {
     const error = await attachStartupDiagnostics(new Error('Harness exited'), true)
 
     expect(renderToStaticMarkup(createElement(I18nextProvider, { i18n: i18next }, createElement(Panel.Progress, { logs: error.logs })))).toContain(report)
-    expect(error.logs).toEqual([...errors.slice(0, 7), report])
+    expect(error.logs).toEqual([...errors.slice(5), report])
     expect(error.heapOomHint).toBeUndefined()
     expect(invokeMock).toHaveBeenCalledExactlyOnceWith('read_service_logs', { maxBytes: 16 * 1024 })
   })
@@ -144,12 +144,12 @@ describe('harness heap i18n contract', () => {
 })
 
 describe('服务内存上限的单位', () => {
-  /** 堆上限所在的那一行（到下一个分隔块为止），单位必须落在输入框自身而不是别处 */
+  /** 堆上限所在的那一行（到下一个设置行起为止），单位必须落在输入框自身而不是别处 */
   function heapRow(): string {
-    const source = readSource('apps/desktop/src/ui/config/debug.tsx')
+    const source = readSource('apps/desktop/src/ui/config/environment.tsx')
     const start = source.indexOf('ui.heap_limit')
     expect(start).toBeGreaterThan(-1)
-    const end = source.indexOf('<div className="border-t', start)
+    const end = source.indexOf('ui.cli_link_enabled', start)
     expect(end).toBeGreaterThan(start)
     return source.slice(start, end)
   }
@@ -175,7 +175,7 @@ describe('服务内存上限的单位', () => {
   })
 
   it('从 heroui 具名导入 InputGroup', () => {
-    const source = readSource('apps/desktop/src/ui/config/debug.tsx')
+    const source = readSource('apps/desktop/src/ui/config/environment.tsx')
 
     expect(source).toMatch(/import \{[^}]+InputGroup[^}]*\} from '@heroui\/react'/)
   })

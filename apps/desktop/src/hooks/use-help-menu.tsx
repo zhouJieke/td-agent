@@ -6,7 +6,6 @@ import { invoke } from '@tauri-apps/api/core'
 import { queryKeys } from '@/config/query-keys'
 import { DISTRO_MANAGED_QUERY } from '@/hooks/use-distro-managed'
 import { store } from '@/store'
-import { DesktopAboutDialog } from '@/ui/dialog/about'
 import { TaskManagerDialog } from '@/ui/dialog/task-manager'
 import { writeClipboardText } from '@/utils/clipboard'
 import { toast } from '@/utils/toast'
@@ -16,7 +15,7 @@ export const HELP_LINKS = {
   'documentation': 'https://dshtauri.mintlify.site',
 }
 
-export type HelpAction = 'toggle-devtools' | 'task-manager' | 'keyboard-shortcuts' | 'copy-run-logs' | 'check-update' | 'about' | keyof typeof HELP_LINKS
+export type HelpAction = 'toggle-devtools' | 'task-manager' | 'keyboard-shortcuts' | 'copy-run-logs' | 'check-update' | keyof typeof HELP_LINKS
 
 export interface HelpMenuActions {
   openUpdateDialog: () => void
@@ -26,7 +25,6 @@ export interface HelpMenuActions {
 export function useHelpActions(t: TFunction, actions: HelpMenuActions) {
   const queryClient = useQueryClient()
   const openTaskManager = useOverlay(TaskManagerDialog)
-  const openAboutDialog = useOverlay(DesktopAboutDialog)
 
   async function openHelpLink(key: keyof typeof HELP_LINKS) {
     try {
@@ -107,8 +105,6 @@ export function useHelpActions(t: TFunction, actions: HelpMenuActions) {
       void openTaskManager().catch(() => {})
     else if (key === 'check-update')
       void checkUpdate()
-    else if (key === 'about')
-      void openAboutDialog().catch(() => {})
     else if (key === 'copy-run-logs')
       void copyRunLogs()
     else if (key === 'keyboard-shortcuts')

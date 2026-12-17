@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(async (_cmd: string, _args?: Record<string, unknown>) => undefined),
 }))
 
-vi.mock('../service/invoke', () => ({ invoke: mocks.invoke }))
+vi.mock('../service/tauri', () => ({ invoke: mocks.invoke }))
 
 const AUTHORIZE_A = 'https://platform.deepseek.com/dsh/authorize?state=a'
 const AUTHORIZE_B = 'https://platform.deepseek.com/dsh/authorize?state=b'
@@ -25,7 +25,7 @@ interface AttemptView {
 }
 
 /** 账号远程面：`watch()` 给原始值，`$stream()` 与官方一样把值包成 `{ value, accept }` 帧。 */
-function makeRemote(views: AttemptView[], session?: { initializeDefaultModel?: () => Promise<unknown> }) {
+function makeRemote(views: AttemptView[], models?: { initializeDefaultModel?: () => Promise<unknown> }) {
   const account = {
     watch: () => (async function* () {
       for (const view of views)
@@ -34,7 +34,7 @@ function makeRemote(views: AttemptView[], session?: { initializeDefaultModel?: (
   }
   return {
     account,
-    ...session === undefined ? {} : { session },
+    ...models === undefined ? {} : { models },
     $stream: (options: { open: (signal: AbortSignal) => AsyncIterable<AttemptView> }) => ({
       async* [Symbol.asyncIterator]() {
         for await (const value of options.open(new AbortController().signal))
@@ -141,7 +141,7 @@ describe('accountSignInFeature', () => {
 
 /**
  * 登录成功 → 默认模型初始化：官方账号 UI 在 `credential-stored` + `succeeded` 的那一帧
- * 请求 `session/initializeDefaultModel`，把默认模型从需要 API Key 的 `deepseek-official`
+ * 请求 `models/initializeDefaultModel`，把默认模型从需要 API Key 的 `deepseek-official`
  * 换到账号路由。桌面载体在客户端挂载前就完成签名时官方那侧不会触发，因此这里必须补上。
  */
 describe('accountSignInFeature — post sign-in default model', () => {
@@ -176,7 +176,7 @@ describe('accountSignInFeature — post sign-in default model', () => {
     dispose()
   })
 
-  it('survives a core whose session remote has no initializeDefaultModel', async () => {
+  it('survives a core whose models remote has no initializeDefaultModel', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const ctx = ctxWithRemote(() => makeRemote([signedIn], {}))
 

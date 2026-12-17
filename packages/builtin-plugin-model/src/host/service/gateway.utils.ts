@@ -1,4 +1,4 @@
-import type { PresetRow, PresetTable } from '../../shared/model-presets'
+import type { ModelCapabilityPreset, PresetTable } from '../../shared/model-presets'
 import type { GatewayGrant, GatewayProfile } from './gateway.types'
 
 const MODELS_PATH = '/api/model-provider/config'
@@ -148,13 +148,13 @@ export function presetKeyCandidates(id: string): string[] {
   return keys
 }
 
-function presetRowOf(table: PresetTable | undefined, id: string): PresetRow | undefined {
+function presetOf(table: PresetTable | undefined, id: string): ModelCapabilityPreset | undefined {
   if (table === undefined)
     return undefined
   for (const key of presetKeyCandidates(id)) {
-    const row = table[key]
-    if (row !== undefined)
-      return row
+    const preset = table[key]
+    if (preset !== undefined)
+      return preset
   }
   return undefined
 }
@@ -162,18 +162,26 @@ function presetRowOf(table: PresetTable | undefined, id: string): PresetRow | un
 /** 后台只给模型 id 时，用第三方目录表补齐容量与模态；后台已声明的事实一律保留。 */
 export function withPresetCapacity(
   model: Record<string, unknown>,
-  row: PresetRow | undefined,
+  preset: ModelCapabilityPreset | undefined,
 ): Record<string, unknown> {
-  if (row === undefined)
+  if (preset === undefined)
     return model
-  const [vision, reasoning, maxInput, maxOutput] = row
+  const contextWindow = positiveInteger(preset.contextWindow)
+  const maxTokens = positiveInteger(preset.maxTokens)
+  const efforts = effortsOf(preset)
   return {
     ...model,
-    ...model.contextWindow === undefined && maxInput > 0 ? { contextWindow: maxInput } : {},
-    ...model.maxTokens === undefined && maxOutput > 0 ? { maxTokens: maxOutput } : {},
-    ...model.input === undefined && vision === 1 ? { input: ['text', 'image'] } : {},
-    ...model.reasoningEfforts === undefined && reasoning === 1 ? { reasoningEfforts: { ...GRADED_EFFORTS } } : {},
+    ...model.contextWindow === undefined && contextWindow !== undefined ? { contextWindow } : {},
+    ...model.maxTokens === undefined && maxTokens !== undefined ? { maxTokens } : {},
+    ...model.input === undefined && preset.input?.includes('image') === true ? { input: ['text', 'image'] } : {},
+    ...model.reasoningEfforts === undefined && efforts !== undefined ? { reasoningEfforts: { ...efforts } } : {},
   }
+}
+
+function effortsOf(preset: ModelCapabilityPreset): Record<string, string | null> | undefined {
+  if (preset.reasoningEfforts !== undefined)
+    return preset.reasoningEfforts === false ? undefined : { ...preset.reasoningEfforts }
+  return preset.reasoning === true ? { ...GRADED_EFFORTS } : undefined
 }
 
 export function fillFromPresets(
@@ -184,7 +192,7 @@ export function fillFromPresets(
     return grant
   return {
     ...grant,
-    models: grant.models.map(model => withPresetCapacity(model, presetRowOf(table, String(model.id)))),
+    models: grant.models.map(model => withPresetCapacity(model, presetOf(table, String(model.id)))),
   }
 }
 

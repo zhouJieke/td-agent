@@ -80,7 +80,8 @@
       "@nanmicoder/dsh-agent-teams",
       "dsh-tauri-pet",
       "dsh-tauri-remote",
-      "dsh-tauri-token-stats"
+      "dsh-tauri-token-stats",
+      "dsh-univer-office"
     ],
     "built-in": [
       {
@@ -114,13 +115,16 @@
           }
         ]
       },
-      {
-        "id": "dsh-univer-office",
-        "spec": "dsh-univer-office",
-        "name": "DSH Univer Office",
-        "repo": "https://github.com/dream-num/dsh-univer-office",
-        "version": "0.4.0"
-      },
+      // 暂时停用：OSS 上的 dsh-univer-office 0.4.0 锁内核 0.2.1-rc.3，与本分支的
+      // 0.3.x 内核不同代，进启动批次会被核心的精确版本门禁整批拒绝。待重传配套
+      // 版本后按 .temp/oss-todo.md 恢复本条并从 depercated 移除。
+      // {
+      //   "id": "dsh-univer-office",
+      //   "spec": "dsh-univer-office",
+      //   "name": "DSH Univer Office",
+      //   "repo": "https://github.com/dream-num/dsh-univer-office",
+      //   "version": "0.4.0"
+      // },
       {
         "id": "dsh-taiwind",
         "spec": "dsh-taiwind",

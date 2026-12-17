@@ -1025,7 +1025,6 @@ export const harness = defineStore({
       this.busyAction = 'start'
       ++bootToken
       this.resetFrontendPreload()
-      const healthy = this.serviceHealthy
       this.serviceHealthy = false
       try {
         const report = await invoke<PatchQuarantineReport>('enter_safe_mode')

@@ -9,7 +9,7 @@ export async function desktopIdentity(_assembly: PromptAssembly, _context: unkno
   return {
     ...assembly,
     sections: [
-      { name: 'harness:identity', text: '你是 问小达，运行在 问小达 Desktop 里的 AI 助手' },
+      { name: 'harness:identity', order: -1000, text: '你是 问小达，运行在 问小达 Desktop 里的 AI 助手' },
       ...assembly.sections.filter(section => section.name !== 'harness:identity'
         && !(section.name === 'deployment:persona-prefix' && section.text === DEFAULT_PERSONA)),
     ],

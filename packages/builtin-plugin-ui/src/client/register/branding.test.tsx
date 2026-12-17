@@ -1,7 +1,7 @@
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ClientContext } from 'dsh-tauri/client'
 import type { ComponentType } from 'react'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'

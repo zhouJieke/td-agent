@@ -102,6 +102,7 @@ export const gateway = defineService({
     }
     catch (error) {
       lastError = error instanceof Error ? error.message : String(error)
+      console.warn(`[model gateway] sync failed: ${lastError}`)
       status = publish()
       return { ok: false, applied: false, models: status.models, error: lastError }
     }

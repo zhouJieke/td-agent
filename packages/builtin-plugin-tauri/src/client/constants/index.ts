@@ -2,10 +2,13 @@ export { PLUGIN_ID } from '../../shared/constants'
 
 export const MOBILE_POINTER_QUERIES = ['(pointer: coarse)', '(any-pointer: coarse)'] as const
 
+export const MOBILE_HOVER_QUERY = '(any-hover: none)'
+
 export const MOBILE_BREAKPOINT = 1024
 
 export const MOBILE_MEDIA_QUERIES = [
   ...MOBILE_POINTER_QUERIES,
+  MOBILE_HOVER_QUERY,
   `(max-width: ${MOBILE_BREAKPOINT - 1}px)`,
 ] as const
 

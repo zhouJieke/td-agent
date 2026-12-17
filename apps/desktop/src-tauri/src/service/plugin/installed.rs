@@ -228,6 +228,9 @@ mod tests {
             repo_url: String::new(),
             recommended: false,
             fix: false,
+            default_checked: false,
+            default_unchecked: false,
+            win_only: false,
             version: None,
             internal: false,
         };

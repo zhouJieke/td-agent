@@ -9,8 +9,8 @@ const { invoke, toast, unlisten } = vi.hoisted(() => ({
   unlisten: vi.fn(),
 }))
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke }))
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => unlisten) }))
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/core.js', () => ({ invoke }))
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/event.js', () => ({ listen: vi.fn(async () => unlisten) }))
 vi.mock('@/utils/toast', () => ({ toast }))
 vi.mock('@/config/client', () => ({ queryClient: { invalidateQueries: vi.fn() } }))
 vi.mock('../apps/desktop/src/store/modules/harness-updater', () => ({ harnessUpdater: { checkForUpdate: vi.fn() } }))

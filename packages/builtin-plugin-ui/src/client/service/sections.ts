@@ -4,8 +4,10 @@ import { isEqual, orderBy } from 'dsh-tauri/client'
 import { SETTINGS_ONBOARDING_SLOT, SETTINGS_SECTION_SLOT } from '../constants'
 import { sections } from '../store/modules/sections'
 
+const HIDDEN_SECTIONS = new Set(['agent-presets'])
+
 export async function loadSections(slots: SlotRegistry): Promise<SettingsRow[]> {
-  const rows = projectRows(slots, SETTINGS_SECTION_SLOT)
+  const rows = projectRows(slots, SETTINGS_SECTION_SLOT).filter(row => !HIDDEN_SECTIONS.has(row.id))
   if (!isEqual(sections.rows, rows))
     sections.setRows(rows)
   return rows

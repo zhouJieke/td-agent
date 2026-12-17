@@ -14,7 +14,7 @@ vi.mock('./model-presets', () => ({
       stale: false,
       source: 'test',
       fetchedAt: '2026-10-23T00:00:00.000Z',
-      presets: { 'deepseek-v3': [1, 0, 64_000, 8192] },
+      presets: { 'deepseek-v3': { input: ['text', 'image'], contextWindow: 64_000, maxTokens: 8192 } },
     }),
   },
 }))

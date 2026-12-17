@@ -127,6 +127,10 @@ fn dev_repo_url(manifest: &DevPluginPackageJson) -> String {
 
 /// 扫描指定 workspace 根目录下的开发插件。
 ///
+/// 聚合包只按 `workspace:` 相对路径补充条目：发布在 registry 或自有对象存储上的
+/// 插件版本随渠道固定，与本仓当前锁定的内核代次无关，交给插件管理页按需安装，
+/// 不能进开发期启动批次（整批会被核心的精确版本门禁拒绝）。
+///
 /// 只有 package.json 可解析、非私有（无 `private: true`）、name 非空且 `dsh` 是
 /// 对象的目录才是内置插件；扫描失败只跳过当前目录，不阻断桌面端启动。目录名不
 /// 参与插件身份判定，因此 package.name 与目录名不一致时仍使用真实 npm 包名作为
@@ -157,16 +161,12 @@ fn discover_dev_internal_plugins_at(root: &Path) -> Vec<DevPluginCandidate> {
             manifest
                 .dependencies
                 .iter()
-                .filter_map(|(name, specifier)| {
-                    let path = if let Some(path) = specifier.strip_prefix("workspace:") {
-                        if !path.starts_with("../") && !path.starts_with("./") {
-                            return None;
-                        }
-                        bundle.join(path)
-                    } else {
-                        bundle.join("node_modules").join(name)
-                    };
-                    std::fs::canonicalize(path).ok()
+                .filter_map(|(_name, specifier)| {
+                    let path = specifier.strip_prefix("workspace:")?;
+                    if !path.starts_with("../") && !path.starts_with("./") {
+                        return None;
+                    }
+                    std::fs::canonicalize(bundle.join(path)).ok()
                 }),
         );
     }
@@ -1324,7 +1324,7 @@ mod tests {
 
     #[cfg(debug_assertions)]
     #[test]
-    fn dev_discovery_loads_installed_registry_bundle_dependencies() {
+    fn dev_discovery_skips_installed_registry_bundle_dependencies() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("packages");
         let bundle = root.join("dsh-tauri-bundle");
@@ -1341,10 +1341,7 @@ mod tests {
 
         let found = discover_dev_internal_plugins_at(&root);
 
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].info.id, "@scope/plugin");
-        assert!(found[0].info.internal);
-        assert_eq!(found[0].directory, std::fs::canonicalize(plugin).unwrap());
+        assert!(found.is_empty());
     }
 
     #[cfg(debug_assertions)]

@@ -18,16 +18,11 @@ use crate::AppHandle;
 /// TOCTOU 与安装失败后状态卡死导致后续请求被静默跳过。
 static INSTALL_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
 
-/// 返回当前实际选中的核心版本，不能直接读取固定预打包目录。
-fn active_dsh_version(app_handle: &AppHandle) -> Option<String> {
-    core::active_version(app_handle).or_else(|| config::get_dsh_version(app_handle))
-}
-
 /// 托管安装目录里实际落盘的核心版本。
 ///
-/// 自动更新替换的是这个目录，而不是当前选中的核心：本地核心生效时
-/// `active_dsh_version` 给出的是用户自己包管理器那份，拿它判断「是否高于最新稳定版」
-/// 会把托管目录里更高的版本（用户手动下载的预览版）覆盖成更旧的稳定版。
+/// 自动更新替换的是这个目录，而不是当前选中的核心：本地核心生效时选中的是
+/// 用户自己包管理器那份，拿它判断「是否高于最新稳定版」会把托管目录里更高的
+/// 版本（用户手动下载的预览版）覆盖成更旧的稳定版。
 fn installed_dsh_version(app_handle: &AppHandle) -> Option<String> {
     core::app_core_version(
         &config::get_dsh_install_path(app_handle),
@@ -44,16 +39,6 @@ fn version_order(candidate: Option<&str>, baseline: Option<&str>) -> Option<std:
     let candidate = semver::Version::parse(candidate?).ok()?;
     let baseline = semver::Version::parse(baseline?).ok()?;
     Some(candidate.cmp(&baseline))
-}
-
-/// 该 release 是否不构成更新：不高于当前运行核心（更旧或同版本）就不提示。
-///
-/// 版本无从比较时返回 false，即宁可按原样提示、也不永久静音一个可能可用的更新。
-fn is_update_suppressed(latest_version: Option<&str>, active_version: Option<&str>) -> bool {
-    matches!(
-        version_order(latest_version, active_version),
-        Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
-    )
 }
 
 fn install_lock() -> &'static tokio::sync::Mutex<()> {
@@ -292,98 +277,12 @@ pub async fn install_dependencies(
     }).await
 }
 
-/// 静默检查是否有新版 Harness 可用（只查不装，供进入页面后后台调用）。
-///
-/// 判定只看「正在用的核心」：最新 release 高于它才提示。历史下载槽位不参与
-/// 抑制——旧实现把槽位也算「已装」，用户下载过一次新版（哪怕没切换、或切换
-/// 失败留下残槽）更新提示就被永久吞掉，只能自己去核心面板手动下载。
+/// 核心版本由我们自己的 OSS 通道分发：桌面端不探测、不提示、不自动更新。
 #[tauri::command]
 pub async fn check_dsh_update(
-    app_handle: AppHandle,
+    _app_handle: AppHandle,
 ) -> Result<Option<download::LatestDshPkg>, String> {
-    if !download::Dsh.check_installed(&app_handle) {
-        return Ok(None);
-    }
-
-    let preview_active = active_is_preview_core(&app_handle);
-    let active = active_dsh_version(&app_handle);
-    let latest = match download::fetch_latest_dsh_pkg_info(&app_handle).await {
-        Ok(latest) => latest,
-        Err(e) => {
-            log::warn!(
-                "DSH_UPDATE_CHECK_FAILED: cannot resolve the latest dsh release while running {}: {e}",
-                active.as_deref().unwrap_or_default()
-            );
-            return Err(e);
-        }
-    };
-
-    match update_prompt(
-        preview_active,
-        download::parse_version_from_tag(&latest.tag).as_deref(),
-        active.as_deref(),
-    ) {
-        UpdatePrompt::Available => {
-            log::info!(
-                "DSH_UPDATE_AVAILABLE: latest {} outranks the active core {}",
-                latest.tag,
-                active.as_deref().unwrap_or_default()
-            );
-            Ok(Some(latest))
-        }
-        UpdatePrompt::NotNewer => {
-            log::info!(
-                "Suppressing dsh update because latest {} does not outrank the active core {}",
-                latest.tag,
-                active.as_deref().unwrap_or_default()
-            );
-            Ok(None)
-        }
-        UpdatePrompt::PreviewActive => {
-            log::info!("Suppressing dsh update because a preview core is active");
-            Ok(None)
-        }
-    }
-}
-
-/// 更新提示的判定结果。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum UpdatePrompt {
-    /// 正在用的就是预览版：不提示，也绝不覆盖用户的主动选择。
-    PreviewActive,
-    /// 最新 release 不高于正在用的核心（已是最新或更旧）：不提示。
-    NotNewer,
-    /// 有高于在用核心的 release：提示。
-    Available,
-}
-
-/// 是否提示有新版核心可用。
-///
-/// 只看正在用的核心版本，**不看磁盘上还有哪些槽位**：历史上「最新版本已在某个
-/// 已装槽位里」曾被当成「无需提示」，于是一次未切换的下载、或切换失败留下的残槽
-/// 就把提示永久静音，用户只能自己去核心面板手动下载。槽位只影响「要不要重新
-/// 下载」，不影响「有没有新版」这个事实。
-fn update_prompt(preview_active: bool, latest: Option<&str>, active: Option<&str>) -> UpdatePrompt {
-    if preview_active {
-        return UpdatePrompt::PreviewActive;
-    }
-    if is_update_suppressed(latest, active) {
-        UpdatePrompt::NotNewer
-    } else {
-        UpdatePrompt::Available
-    }
-}
-
-/// 当前运行的核心是否是用户主动选择的预览版（alpha/beta/preview）。
-///
-/// 预览版可能高于最新稳定 release，但不能把用户的选择降级成更旧的 rc：此时
-/// 既不提示、也不许自动更新覆盖它。必须同时确认生效的是托管核心——本地核心
-/// 生效时 store 里的 tag 属于上一次下载，拿它判定会把本地核心也一起静音。
-fn active_is_preview_core(app_handle: &AppHandle) -> bool {
-    core::active_source(app_handle) == core::CoreSource::App
-        && config::get_dsh_pkg_tag(app_handle)
-            .as_deref()
-            .is_some_and(download::is_preview_tag)
+    Ok(None)
 }
 
 /// 启动 Harness 服务
@@ -551,33 +450,23 @@ pub fn runtime_ready(app_handle: AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{install_lock, is_update_suppressed, version_order};
+    use super::{install_lock, version_order};
     use std::cmp::Ordering;
 
     #[test]
-    fn older_latest_release_does_not_outrank_active_core() {
-        // 症状回归：pkg 仓库的「Current latest」可能指向更旧的 release
-        // （dsh-0.1.7-rc.2），而当前运行的核心已是更高的 0.2.0-rc.1，
-        // 此时 latest 不构成更新，不得提示（更不能引导用户降级）。
-        assert!(is_update_suppressed(Some("0.1.7-rc.2"), Some("0.2.0-rc.1")));
-        assert!(is_update_suppressed(Some("0.2.0-rc.1"), Some("0.2.0-rc.1")));
-        // 真正更高的 release 仍须提示
-        assert!(!is_update_suppressed(
-            Some("0.2.0-rc.1"),
-            Some("0.1.7-rc.2")
-        ));
+    fn version_order_compares_rc_numbers() {
         // 同一版本的 rc 序号按语义化比较，不是字符串序
         assert_eq!(
             version_order(Some("0.1.7-rc.10"), Some("0.1.7-rc.9")),
             Some(Ordering::Greater)
         );
-        // 版本无从比较时不得据此静音更新提示
-        assert!(!is_update_suppressed(None, Some("0.2.0-rc.1")));
-        assert!(!is_update_suppressed(Some("0.2.0-rc.1"), None));
-        assert!(!is_update_suppressed(
-            Some("not-a-version"),
-            Some("0.2.0-rc.1")
-        ));
+        // 版本无从比较时不下结论，调用点退回原行为
+        assert_eq!(version_order(None, Some("0.2.0-rc.1")), None);
+        assert_eq!(version_order(Some("0.2.0-rc.1"), None), None);
+        assert_eq!(
+            version_order(Some("not-a-version"), Some("0.2.0-rc.1")),
+            None
+        );
     }
 
     #[test]
@@ -591,33 +480,6 @@ mod tests {
         // 释放后可重新获取
         drop(guard);
         assert!(lock.try_lock().is_ok());
-    }
-
-    #[test]
-    fn update_prompt_only_compares_the_active_core() {
-        use super::UpdatePrompt;
-        let prompt =
-            |latest: &str, active: Option<&str>| super::update_prompt(false, Some(latest), active);
-        // 「曾经下载过」不再参与判定：判定函数根本拿不到槽位列表，只要正在用的
-        // 核心更旧就必须提示（症状：下载过新版但没切换 → 提示被永久吞掉）
-        assert_eq!(
-            prompt("0.2.2-rc.3", Some("0.2.2-rc.1")),
-            UpdatePrompt::Available
-        );
-        assert_eq!(
-            prompt("0.2.2-rc.1", Some("0.2.2-rc.1")),
-            UpdatePrompt::NotNewer
-        );
-        assert_eq!(
-            prompt("0.1.7-rc.2", Some("0.2.0-rc.1")),
-            UpdatePrompt::NotNewer
-        );
-        // 版本无法比较（核心尚未安装/清单读不到）时宁可提示，也不静音
-        assert_eq!(prompt("0.2.2-rc.3", None), UpdatePrompt::Available);
-        assert_eq!(
-            super::update_prompt(true, Some("0.2.2-rc.3"), Some("0.2.2-rc.1")),
-            UpdatePrompt::PreviewActive
-        );
     }
 
     #[test]

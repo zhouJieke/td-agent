@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const eventListeners = new Map<string, (event: Event<unknown>) => void>()
 const invoke = vi.fn()
 
-vi.mock('@tauri-apps/api/core', () => ({ invoke }))
-vi.mock('@tauri-apps/api/event', () => ({
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/core.js', () => ({ invoke }))
+vi.mock('../apps/desktop/node_modules/@tauri-apps/api/event.js', () => ({
   listen: vi.fn(async (event: string, callback: (payload: Event<unknown>) => void) => {
     eventListeners.set(event, callback)
     return vi.fn()
@@ -30,8 +30,8 @@ beforeEach(() => {
     inotifyLimitHint: '',
     serviceHealthy: true,
     serviceRunning: true,
-    iframeLoaded: true,
-    iframeError: true,
+    webviewLoaded: true,
+    webviewError: true,
     busyAction: null,
   })
   recovery.reset()
@@ -59,8 +59,8 @@ describe('runtime exit store', () => {
     expect(harness.status).toBe('error')
     expect(harness.serviceHealthy).toBe(false)
     expect(harness.serviceRunning).toBe(false)
-    expect(harness.iframeLoaded).toBe(false)
-    expect(harness.iframeError).toBe(false)
+    expect(harness.webviewLoaded).toBe(false)
+    expect(harness.webviewError).toBe(false)
     expect(harness.errorLogs).toContain('Error: runtime process exited')
   })
 
@@ -70,8 +70,8 @@ describe('runtime exit store', () => {
       status: harness.status,
       serviceHealthy: harness.serviceHealthy,
       serviceRunning: harness.serviceRunning,
-      iframeLoaded: harness.iframeLoaded,
-      iframeError: harness.iframeError,
+      webviewLoaded: harness.webviewLoaded,
+      webviewError: harness.webviewError,
     }
 
     await harness.handleProcessExit({ pid: 41, exitCode: null })
@@ -80,8 +80,8 @@ describe('runtime exit store', () => {
       status: harness.status,
       serviceHealthy: harness.serviceHealthy,
       serviceRunning: harness.serviceRunning,
-      iframeLoaded: harness.iframeLoaded,
-      iframeError: harness.iframeError,
+      webviewLoaded: harness.webviewLoaded,
+      webviewError: harness.webviewError,
     }).toEqual(original)
   })
 
@@ -162,11 +162,14 @@ describe('runtime exit store', () => {
         throw new Error('HARNESS_NOT_OWNED: process exited before readiness commit')
       if (command === 'read_service_logs')
         return 'Error: process exited before readiness commit'
+      if (command === 'detect_plugin_recovery')
+        return { plugins: [], reason: 'unknown', detail: '', rawError: '' }
       throw new Error(`unexpected invoke: ${command}`)
     })
 
-    await expect(harness.launchAndWait()).rejects.toThrow()
+    await harness.launchAndWait()
 
+    expect(harness.status).toBe('error')
     expect(harness.serviceHealthy).toBe(false)
     expect(harness.serviceRunning).toBe(false)
   })

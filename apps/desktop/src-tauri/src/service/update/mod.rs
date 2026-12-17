@@ -9,7 +9,6 @@ pub use about::{about, DesktopAboutInfo};
 #[allow(unused_imports)]
 pub use install::{check, download, open_installer, DesktopDownloadProgress, DesktopUpdateInfo};
 pub use pending::launch_pending_installer;
-pub use version::supports_stable_updates;
 pub(crate) use pending::installer_path as pending_installer_path;
 
 /// 应用启动时的安装包缓存维护：按当前版本回收旧安装包、超期/超额交接副本与

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { OverlaysProvider } from '@overlastic/react'
 import { useMount } from '@reause/core'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { createElement, useState } from 'react'
+import { createElement } from 'react'
 import { UNSAFE_PortalProvider } from 'react-aria'
 import { createRoot } from 'react-dom/client'
 import { enableShadowDOM } from 'react-stately/private/flags/flags'
@@ -81,15 +81,13 @@ enableShadowDOM()
  * 必须包住 `ToastProvider`：toast 的 region 也是 portal，放外层才进得来。
  */
 function ShellRoot() {
-  const [container, setContainer] = useState<HTMLElement | null>(null)
   useMount(() => {
     document.getElementById('dsh-startup-splash')?.remove()
     document.getElementById('dsh-startup-splash-style')?.remove()
-    setContainer(document.querySelector(`[${HOST_ATTRIBUTE}]`)?.shadowRoot?.getElementById(PORTAL_ID) ?? null)
   })
   return (
     <QueryClientProvider client={queryClient}>
-      <PortalTarget container={container}>
+      <PortalTarget>
         <ToastProvider>
           <OverlaysProvider>
             <DesktopEntry />
@@ -100,11 +98,14 @@ function ShellRoot() {
   )
 }
 
-function PortalTarget({ container, children }: { container: HTMLElement | null, children: ReactNode }) {
-  if (container === null)
-    return children
+/**
+ * 浮层容器在渲染前已由 `ensureHostRoot()` 建好，这里按调用时读取，避免用 state 二次
+ * 渲染整棵壳层树——换包裹节点会卸载重挂 `DesktopEntry`，登录页的卸载清理会把启动时
+ * 正在等待的会话恢复作废。
+ */
+function PortalTarget({ children }: { children: ReactNode }) {
   return (
-    <UNSAFE_PortalProvider getContainer={() => container}>
+    <UNSAFE_PortalProvider getContainer={() => document.querySelector(`[${HOST_ATTRIBUTE}]`)?.shadowRoot?.getElementById(PORTAL_ID) ?? document.body}>
       {children}
     </UNSAFE_PortalProvider>
   )

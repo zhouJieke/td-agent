@@ -1910,7 +1910,9 @@ mod tests {
                 "@deepseek-ai/dsh-web-app",
                 "@deepseek-ai/dsh-experimental-tool-worktree",
                 "@deepseek-ai/dsh-experimental-plugin-market-bundle",
-                "user-plugin"
+                "user-plugin",
+                "@deepseek-ai/dsh-experimental-agent-team-profile",
+                "@deepseek-ai/dsh-experimental-auto-review"
             ])
         );
         assert!(dir.path().join(PROFILE_DEFAULTS_MARKER).is_file());

@@ -7,13 +7,9 @@
 //! 挂点统一为 `service::workflow::launch`，均为最佳努力、失败仅告警。
 
 pub(crate) mod branding;
-pub(crate) mod chat_follow_anchor;
 pub(crate) mod composer;
-pub(crate) mod conversation_draft;
 pub(crate) mod llm_session;
 pub(crate) mod mcp_startup;
-pub(crate) mod mobile_composer;
-pub(crate) mod mobile_sidebar;
 pub(crate) mod model_selection;
 pub(crate) mod pi_ai_thinking;
 pub(crate) mod plugin_visibility;
@@ -31,16 +27,12 @@ use std::path::Path;
 /// 桌面端装配核心同样的形态。单个补丁失败不阻断其余，但把错误汇总返回。
 pub(crate) fn apply_all_at(core_dir: &Path) -> Result<(), String> {
     #[allow(clippy::type_complexity)]
-    let patches: [(&str, fn(&Path) -> Result<(), String>); 16] = [
+    let patches: [(&str, fn(&Path) -> Result<(), String>); 12] = [
         ("branding", branding::apply_at),
         ("renderer", renderer::apply_at),
         ("mcp_startup", mcp_startup::apply_at),
         ("composer", composer::apply_at),
-        ("conversation_draft", conversation_draft::apply_at),
         ("scroll_follow", scroll_follow::apply_at),
-        ("chat_follow_anchor", chat_follow_anchor::apply_at),
-        ("mobile_composer", mobile_composer::apply_at),
-        ("mobile_sidebar", mobile_sidebar::apply_at),
         ("session", session::apply_at),
         ("llm_session", llm_session::apply_at),
         ("pi_ai_thinking", pi_ai_thinking::apply_at),

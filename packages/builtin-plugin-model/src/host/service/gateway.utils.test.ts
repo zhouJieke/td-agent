@@ -210,8 +210,8 @@ describe('fillFromPresets', () => {
 
   it('fills undisclosed capacities from the catalog row and keeps declared facts', () => {
     const filled = fillFromPresets(grant, {
-      'deepseek-v3': [1, 0, 64_000, 8192],
-      'kimi-k2': [0, 0, 128_000, 2048],
+      'deepseek-v3': { input: ['text', 'image'], contextWindow: 64_000, maxTokens: 8192 },
+      'kimi-k2': { contextWindow: 128_000, maxTokens: 2048 },
     })
     expect(filled.models[0]).toEqual({ id: 'DeepSeek-V3', contextWindow: 64_000, maxTokens: 8192, input: ['text', 'image'] })
     expect(filled.models[1]).toEqual({ id: 'kimi-k2', contextWindow: 4096, maxTokens: 2048 })

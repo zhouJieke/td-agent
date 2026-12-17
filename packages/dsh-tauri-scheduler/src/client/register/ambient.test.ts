@@ -1,6 +1,6 @@
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { RegisterEffect } from 'dsh-tauri/client'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScheduleCatalogAction } from '../components/schedule-catalog-action'
 import { ScheduleDeletionOverlay } from '../components/schedule-deletion-overlay'

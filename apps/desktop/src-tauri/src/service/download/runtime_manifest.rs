@@ -147,7 +147,9 @@ fn manifest_target(
     }
 }
 
-pub(crate) async fn fetch(app: &AppHandle) -> Result<Option<RuntimeManifest>, String> {
+pub(crate) async fn fetch<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+) -> Result<Option<RuntimeManifest>, String> {
     let core_asar = config::get_store_dat_setting(app).core_asar;
     let Some((platform, arch)) = manifest_target(
         std::env::consts::OS,
@@ -348,7 +350,7 @@ mod tests {
             (
                 "windows",
                 "arm64",
-                "deepseek-harness-pkg-windows.zip",
+                "deepseek-harness-pkg-windows-arm64.zip",
                 "a4d24e4a67d0e4e8d6ad9e6e6d1b1e0d4f3f0f9d0d6b1e0ba4d24e4a67d0e4e8",
                 "MinGit-2.53.0.2-arm64.zip",
                 "842d50edc6bbcf39693e60a8ebb9dabb89b96b932b63aae12d218522b3e497f3",

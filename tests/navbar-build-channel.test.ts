@@ -2,8 +2,8 @@
 import type { i18n as I18n } from 'i18next'
 import { OverlaysProvider } from '@overlastic/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { getIdentifier } from '@tauri-apps/api/app'
-import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
+import { getIdentifier } from '../apps/desktop/node_modules/@tauri-apps/api/app'
+import { clearMocks, mockIPC, mockWindows } from '../apps/desktop/node_modules/@tauri-apps/api/mocks'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import { createElement } from 'react'
@@ -73,7 +73,7 @@ beforeEach(async () => {
   await i18n.init({
     lng: 'zh-CN',
     fallbackLng: false,
-    resources: { 'zh-CN': { translation: zhCN }, 'en-US': { translation: en-US } },
+    resources: { 'zh-CN': { translation: zhCN }, 'en-US': { translation: enUS } },
     interpolation: { escapeValue: false },
   })
   desktopUpdater.updateInfo = null

@@ -1134,6 +1134,7 @@ mod tests {
         let tag = tag.as_str();
         write_directory_core(&default);
         config::update_store_dat_setting(app, |setting| {
+            setting.core_asar = true;
             setting.active_core = Some("app".to_string());
             setting.dsh_pkg_tag = Some(tag.to_string());
             setting.dsh_pkg_commit = Some("old".to_string());

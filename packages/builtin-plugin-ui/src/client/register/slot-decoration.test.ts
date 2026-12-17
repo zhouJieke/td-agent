@@ -1,7 +1,7 @@
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SlotRegistry, StoredEntry } from 'dsh-tauri/client'
 import type { ComponentType } from 'react'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { createElement, memo, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
