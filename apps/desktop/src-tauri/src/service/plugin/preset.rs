@@ -856,11 +856,11 @@ mod tests {
         );
 
         let im = internal.iter().find(|p| p.id == "@xmanrui/dsh-im").unwrap();
-        assert_eq!(im.version, Some(matrix(&[("5.10.0", "0.2.1-rc.2")])));
+        assert_eq!(im.version, Some(matrix(&[("5.10.0", ">=0.2.1-rc.2")])));
         assert!(!im.unsupported_on(Some("0.2.1-rc.2")));
         assert!(im.unsupported_on(Some("0.1.7-rc.1")));
         assert!(im.unsupported_on(Some("0.2.0-rc.2")));
-        assert!(im.unsupported_on(Some("0.3.0")));
+        assert!(!im.unsupported_on(Some("0.3.0")));
 
         let mut capped = internal[0].clone();
         capped.version = Some(matrix(&[("^1.0.0", "^0.1.5-rc.1")]));
