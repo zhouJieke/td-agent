@@ -4,7 +4,7 @@ import { deleteHistory, deleteTasks, getHistory, getOptions, getTasks, postRunsR
 import { store } from '../store'
 import { createTask, deleteRun, deleteTask, loadOptions, loadScheduler, loadTaskHistory, recoverScheduler, runTask, toggleTask, updateTask } from './scheduler'
 
-vi.mock('dsh-tauri/client', async () => await import('../../../../dsh-tauri/src/client/modules/valtio-define'))
+vi.mock('dsh-tauri/client', async () => await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'))
 vi.mock('../apis', () => ({
   deleteHistory: vi.fn(),
   deleteTasks: vi.fn(),

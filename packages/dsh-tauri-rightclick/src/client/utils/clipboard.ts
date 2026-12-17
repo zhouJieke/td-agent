@@ -36,8 +36,9 @@ export async function readClipboard(): Promise<string | null> {
 
 /**
  * 剪贴板里没有纯文本时（复制的是文件/图片），交给宿主注入的 paste 垫片
- * （`src-tauri/src/desktop/paste.rs` 的 `__dsh_paste_clipboard__`）向原生补读
- * 并合成一次带附件的 paste（issue #1190）。浏览器直开没有该垫片。
+ * （`__dsh_paste_clipboard__`）向原生补读并合成一次带附件的 paste（issue #1190）。
+ * 浏览器直开与 Electron 载体都没有该垫片：后者由 Chromium 自己在原生粘贴事件里
+ * 给出 `clipboardData` 条目，返回 false 后菜单提示改用系统快捷键。
  */
 export async function pasteNativeClipboard(editable: HTMLElement): Promise<boolean> {
   const bridge = (globalThis as { __dsh_paste_clipboard__?: (target: HTMLElement) => Promise<boolean> }).__dsh_paste_clipboard__

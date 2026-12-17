@@ -4,7 +4,7 @@ import { store } from '../store'
 import { cancelTaskDeletion, confirmTaskDeletion, dismissDeletionFeedback, requestTaskDeletion } from './deletion'
 import { deleteTask } from './scheduler'
 
-vi.mock('dsh-tauri/client', async () => await import('../../../../dsh-tauri/src/client/modules/valtio-define'))
+vi.mock('dsh-tauri/client', async () => await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'))
 vi.mock('./scheduler', () => ({ deleteTask: vi.fn() }))
 
 function task(id: string): TaskView {

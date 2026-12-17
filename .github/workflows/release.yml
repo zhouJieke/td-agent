@@ -1,19 +1,19 @@
 name: Build & Release
 
 on:
-  # 正式发布：推送 v* tag，或合并 release/* PR。
+  # 正式发布：推送 v* tag，或合并 release/* PR（bumpp --pr 闭环）。
   push:
     tags:
       - 'v*'
-  # branches 只能过滤目标分支；版本文件过滤减少无关 PR 产生的空 workflow run，
-  # prepare job 再校验源分支、仓库与 merged 状态。
+  # bumpp --pr 的合并闭环：release/* PR 合并后在此建 tag 并发布。
+  # paths 只减少无关 PR 关闭产生的空 run，prepare 再校验 merged / 同仓 / 分支前缀。
   pull_request:
     types: [closed]
     paths:
       - package.json
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - src-tauri/tauri.conf.json
+      - apps/desktop/src-tauri/Cargo.toml
+      - apps/desktop/src-tauri/Cargo.lock
+      - apps/desktop/src-tauri/tauri.conf.json
   # 手动触发：创建预发布测试构建。
   workflow_dispatch:
     inputs:
@@ -69,6 +69,7 @@ jobs:
           PUSH_TAG: ${{ github.ref_name }}
         run: node scripts/release-identity.mjs
 
+      # PR 合并建 tag：bumpp --pr 不在本地打 tag，由这里在 merge commit 上建。
       - name: Create release tag
         if: github.event_name == 'pull_request'
         uses: actions/github-script@v8
@@ -113,20 +114,23 @@ jobs:
           ### 📦 Artifacts
           - **macOS (Apple Silicon)**: 下载 `aarch64.dmg`
           - **macOS (Intel)**: 下载 `x64.dmg`
-          - **Windows**: 下载 `.exe`
+          - **Windows (x64)**: 下载 `_x64-setup.exe`
+          - **Windows (ARM64)**: 下载 `_arm64-setup.exe`
           - **Linux (x64)**: 下载 `.AppImage` 或 `.deb`（基于 Ubuntu 22.04 构建）
           - **Linux (ARM64)**: 下载 `aarch64.AppImage` 或 `arm64.deb`（基于 Ubuntu 22.04 构建，GLIBC 符号上限 2.35）
-          - **Android**: 桌面端发布后追加 `.apk`；未配置签名密钥时使用开发证书，仅供评估
-          - **iOS（Testflight）**: 打开 [TestFlight 邀请链接](https://testflight.apple.com/join/kYXkpnp1)，通过 beta 测试安装
-          - **iOS（IPA）**: 桌面端发布后追加 `_unsigned.ipa`；需自行签名，不能直接安装
+          - **Linux (x64, UOS 20 / Debian 10)**: 下载 `_amd64-glibc228.deb`（glibc 2.28 兼容构建，仅 x64）
 
-          > 文件名带 `_Bundle` 后缀的是**离线捆绑包**：安装包里已内置 Node.js 运行时、pnpm
-          > 与打包好的 dsh 内核，首次启动无需联网即可直接运行。不带该后缀的是常规安装包，
+          > 文件名带 `_Bundle` 后缀的是**离线捆绑包**：安装包里已内置 npm、pnpm 与打包好的
+          > dsh 内核（Node 由应用自带的 Electron 运行时提供），首次启动无需联网即可直接运行。不带该后缀的是常规安装包，
           > 首次启动时按需下载运行时依赖。
+
+          > `_amd64-glibc228.deb` 面向统信 UOS 20 / Debian 10（glibc 2.28、OpenSSL 1.1）：
+          > 只按 glibc 2.28 基线重编桌面壳，Electron 运行时与前端资源同常规安装包。
+          > 该构建关闭了应用内自动更新，升级时请重新下载同名兼容包。
           EOF
           gh release edit "$RELEASE_TAG" --notes-file release_notes.md
 
-  # 三个平台只构建 Actions artifacts，互不写 GitHub Release，因此可以完全并行。
+  # 各平台构建只产出 Actions artifacts、互不写 GitHub Release，因此可以完全并行。
   build-macos:
     name: Build macOS Artifacts
     needs: prepare
@@ -178,20 +182,36 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+  # UOS 20 / Debian 10（glibc 2.28）兼容 deb，仅 x64；这是一条 EOL 构建线，
+  # 详见 build-linux-glibc228.yml 顶部说明。
+  build-linux-glibc228:
+    name: Build Linux glibc 2.28 Compat Artifact
+    needs: prepare
+    if: >-
+      needs.prepare.result == 'success' &&
+      (github.event_name != 'workflow_dispatch' ||
+       inputs.platform_filter == 'all' ||
+       inputs.platform_filter == 'linux')
+    uses: ./.github/workflows/build-linux-glibc228.yml
+    with:
+      source_ref: ${{ needs.prepare.outputs.source_ref }}
+
   # 单一 writer 下载全部成功构建的产物，一次性上传并发布 Release。
   finalize:
     name: Publish GitHub Release
-    needs: [prepare, build-macos, build-windows, build-linux]
+    needs: [prepare, build-macos, build-windows, build-linux, build-linux-glibc228]
     if: >-
       always() && needs.prepare.result == 'success' &&
       ((github.event_name != 'workflow_dispatch' &&
         needs.build-macos.result == 'success' &&
         needs.build-windows.result == 'success' &&
-        needs.build-linux.result == 'success') ||
+        needs.build-linux.result == 'success' &&
+        needs.build-linux-glibc228.result == 'success') ||
        (github.event_name == 'workflow_dispatch' &&
         (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') &&
         (needs.build-windows.result == 'success' || needs.build-windows.result == 'skipped') &&
-        (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped')))
+        (needs.build-linux.result == 'success' || needs.build-linux.result == 'skipped') &&
+        (needs.build-linux-glibc228.result == 'success' || needs.build-linux-glibc228.result == 'skipped')))
     runs-on: ubuntu-latest
     steps:
       - name: Download build outputs

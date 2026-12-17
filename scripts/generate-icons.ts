@@ -4,10 +4,11 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 
 const root = resolve(import.meta.dirname, '..')
+const app = join(root, 'apps/desktop')
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
 
 function run(args: string[]) {
-  const result = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' })
+  const result = spawnSync(process.execPath, args, { cwd: app, stdio: 'inherit' })
   if (result.error)
     throw result.error
   if (result.status !== 0)
@@ -20,7 +21,7 @@ for (const file of [
   'deepseek-harness-desktop-tauri-nightly.svg',
   'deepseek-harness-desktop-tauri-square.svg',
 ]) {
-  copyFileSync(join(root, 'assets/brand-logo.svg'), join(root, 'public', file))
+  copyFileSync(join(root, 'assets/brand-logo.svg'), join(app, 'public', file))
 }
 
 const uiOutput = join(root, '.temp/desktop-icons/ui')
@@ -30,7 +31,7 @@ copyFileSync(join(uiOutput, '512x512.png'), join(root, 'assets/brand-mark.png'))
 for (const variant of ['stable', 'nightly']) {
   const suffix = variant === 'nightly' ? '-nightly' : ''
   const output = join(root, '.temp/desktop-icons', variant)
-  const destination = join(root, 'src-tauri/icons', variant === 'nightly' ? variant : '')
+  const destination = join(app, 'src-tauri/icons', variant === 'nightly' ? variant : '')
   mkdirSync(destination, { recursive: true })
   run([cli, 'icon', `public/deepseek-harness-desktop-tauri${suffix}.svg`, '--output', output])
   for (const entry of readdirSync(output, { withFileTypes: true })) {

@@ -1,0 +1,177 @@
+[package]
+name = "deepseek-harness-desktop"
+version = "0.38.0"
+description = "Desktop application for DeepSeek Harness (dsh)"
+authors = [ "deepseek-harness-desktop contributors" ]
+edition = "2024"
+
+[lib]
+name = "main"
+crate-type = [
+  "staticlib",
+  "cdylib",
+  "rlib"
+]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+tauri-utils = "2"
+serde_json = "1"
+json-patch = "3"
+tauri-runtime-electron = { version = "0.1.0", path = "../../../crates/tauri-runtime-electron" }
+
+[dependencies]
+tauri = { version = "2", default-features = false, features = [
+  "tray-icon",
+  "image-png",
+  "devtools",
+  "protocol-asset",
+  "unstable",
+  "dynamic-acl"
+] }
+tauri-runtime-electron = { version = "0.1.0", path = "../../../crates/tauri-runtime-electron", features = [
+  "tauri",
+  "devtools"
+] }
+electron-rs = { git = "https://github.com/hairyf/electron-rs.git", rev = "e4a3ec6070a984fece2a55a745899bff5e38913f" }
+tauri-plugin-single-instance = { version = "2", features = [ "deep-link" ] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-store = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-notifications = { version = "0.5.0-rc.14", default-features = false }
+tauri-plugin-autostart = "2"
+tauri-plugin-http = { version = "2.6", default-features = false, features = [
+  "rustls-tls",
+  "http2",
+  "charset",
+  "system-proxy"
+] }
+tauri-plugin-os = "2.3"
+arboard = { version = "3", features = [ "wayland-data-control" ] }
+base64 = "0.22"
+serde = { version = "1", features = [ "derive" ] }
+serde_json = "1"
+serde_yaml = "0.9"
+regex = "1"
+sha2 = "0.10"
+log = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = [
+  "env-filter",
+  "fmt",
+  "time"
+] }
+tracing-appender = "0.2"
+tracing-log = "0.2"
+time = { version = "0.3", features = [ "formatting", "parsing" ] }
+reqwest = { version = "0.12", features = [
+  "json",
+  "stream",
+  "socks",
+  "multipart"
+] }
+axum = { version = "0.8", default-features = false, features = [
+  "http1",
+  "json",
+  "tokio",
+  "multipart"
+] }
+getrandom = "0.3"
+keyring = { version = "3.6.3", default-features = false, features = [
+  "apple-native",
+  "windows-native",
+  "sync-secret-service",
+  "crypto-rust"
+] }
+zip = "0.6"
+futures-util = "0.3"
+flate2 = "1"
+tar = "0.4"
+rayon = "1.10"
+zstd = { version = "0.13", features = [ "zstdmt" ] }
+async-trait = "0.1"
+tokio = { version = "1", features = [ "rt-multi-thread", "sync", "time", "macros" ] }
+semver = "1"
+dunce = "1.0.5"
+sysinfo = { version = "0.39.6", default-features = false, features = [ "system" ] }
+tempfile = "3"
+
+[dev-dependencies]
+auto-launch = "0.5"
+tauri = { version = "2", default-features = false, features = [ "test" ] }
+tokio = { version = "1", features = [ "io-util", "net", "process" ] }
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+rfd = { version = "0.16", default-features = false, features = [
+  "common-controls-v6",
+  "xdg-portal",
+  "wayland",
+  "tokio",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "NSObject",
+  "NSProcessInfo",
+] }
+
+# Linux 托盘需要 tray-icon 的 KSNI 后端：tauri 2.12 固定只开 libappindicator，
+# 该后端在 Linux 不上报托盘事件，左键无法唤起主窗口。启用 ksni 后 tray-icon
+# 优先选 KSNI，SNI 的 Activate 会映射为 Click { Left, Up }。tauri 2.13 起自带
+# `linux-ksni` 特性，升级后应改用它并删除本条，否则 tauri 换用 tray-icon 0.27
+# 后两者不再合并，ksni 会静默失效。
+[target.'cfg(target_os = "linux")'.dependencies]
+tray-icon = { version = "0.25", default-features = false, features = [ "ksni" ] }
+zbus = { version = "5", default-features = false, features = [ "async-io", "blocking-api" ] }
+
+[target.'cfg(unix)'.dependencies]
+fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", rev = "c4c45d503ea115a839aae718d02f79e7c7f0f673" }
+libc = "0.2"
+
+[patch.crates-io]
+tauri-plugin-notifications = { path = "../../../crates/tauri-plugin-notifications" }
+tauri-runtime = { path = "vendor/tauri-runtime" }
+tauri-plugin-window-state = { path = "vendor/tauri-plugin-window-state" }
+
+[patch."https://github.com/hairyf/electron-rs.git"]
+electron-rs = { path = "../../../crates/electron-rs" }
+
+[profile.dev]
+debug = 1
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Environment",
+  "Win32_System_IO",
+  "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Ioctl",
+  "Win32_System_Pipes",
+  "Win32_System_Registry",
+  "Win32_System_SystemServices",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_System_Time",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }

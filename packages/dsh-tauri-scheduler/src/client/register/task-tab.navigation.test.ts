@@ -3,8 +3,8 @@ import type { Translate } from '../locales/index.types'
 import type { TaskTabNavigation } from '../types/task-tab'
 import { getEventListeners } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createLifecycleController } from '../../../../dsh-tauri/src/client/controller'
-import { defineAdapter } from '../../../../dsh-tauri/src/client/register/index.adapter'
+import { createLifecycleController } from '../../../../builtin-plugin-tauri/src/client/controller'
+import { defineAdapter } from '../../../../builtin-plugin-tauri/src/client/register/index.adapter'
 import { liveTaskTabIds, openTaskTab } from './task-tab.navigation'
 
 function observable<T>(initial: T) {

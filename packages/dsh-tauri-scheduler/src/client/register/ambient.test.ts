@@ -12,9 +12,9 @@ import { store } from '../store'
 import { ambientFeature } from './ambient'
 
 vi.mock('dsh-tauri/client', async () => ({
-  ...await import('../../../../dsh-tauri/src/client/register'),
-  ...await import('../../../../dsh-tauri/src/client/modules/valtio-define'),
-  ...await import('../../../../dsh-tauri/src/client/locale'),
+  ...await import('../../../../builtin-plugin-tauri/src/client/register'),
+  ...await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'),
+  ...await import('../../../../builtin-plugin-tauri/src/client/locale'),
   noop: () => {},
 }))
 vi.mock('../components/schedule-catalog-action', () => ({ ScheduleCatalogAction: () => null }))

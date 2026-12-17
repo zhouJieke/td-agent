@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "appearance-effects",
+  "description": "Allows local shell windows to update native window backdrop effects.",
+  "local": true,
+  "windows": [
+    "main",
+    "window-*"
+  ],
+  "permissions": [
+    "electron-window:allow-set-effects"
+  ],
+  "platforms": [
+    "windows",
+    "macOS"
+  ]
+}

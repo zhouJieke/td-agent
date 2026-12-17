@@ -2,24 +2,24 @@
 
 [English](<./DEVELOPMENT.md>) · [中文](<./DEVELOPMENT.zh.md>) · [README](<../README.en.md>)
 
-Tauri 2 + React 19: UI in [`src/`](<../src/>), Rust backend in [`src-tauri/`](<../src-tauri/>), plugins in [`packages/`](<../packages/>). Recommended Harness core: `0.2.1-rc.2`; minimum supported core: `0.1.7-rc.1`. Older core versions are unsupported; earlier compatibility logs record history, not the current support policy. See the [current compatibility record](<../packages/dsh-tauri/docs/compatibility-0.2.1-rc.2.md>).
+Tauri 2 + React 19: UI in [`apps/desktop/src/`](<../apps/desktop/src/>), Rust backend in [`apps/desktop/src-tauri/`](<../apps/desktop/src-tauri/>), plugins in [`packages/`](<../packages/>). Minimum supported core: `0.3.0-alpha.1`; the bundled download follows the latest stable core release. The desktop runtime uses the Electron kernel. Older core versions are unsupported; earlier compatibility logs record history, not the current support policy. See the [current compatibility record](<../packages/builtin-plugin-tauri/docs/compatibility-0.3.0-alpha.1.md>).
 
 Read [AGENTS.md](<../AGENTS.md>) and the [routed specifications](<./specs/devlopment.md>) before changes. Do not inspect the restricted archive directory or run builds during plugin work.
 
-Apple Silicon Macs download the managed core directly from `https://ethan-zmj.oss-cn-beijing.aliyuncs.com/deepseek-harness-pkg-macos-arm64.zip` and require its adjacent `.zip.sha256` file. Download architecture follows the hardware, so x64 desktop builds running through Rosetta also use the ARM64 core and managed Node. The checksum identifies each published build, including replacements with the same core version; missing or invalid checksums stop installation. This fixed URL exposes only the current build, not downloadable history. Its core version must match `engines.dsh.recommend` in `src-tauri/resources/manifest.jsonc`; update the ZIP, checksum, and recommendation together when changing versions. Other platforms use the existing GitHub source.
+Apple Silicon Macs download the managed core directly from `https://ethan-zmj.oss-cn-beijing.aliyuncs.com/deepseek-harness-pkg-macos-arm64.zip` and require its adjacent `.zip.sha256` file. Download architecture follows the hardware, so x64 desktop builds running through Rosetta also use the ARM64 core and managed Node. The checksum identifies each published build, including replacements with the same core version; missing or invalid checksums stop installation. This fixed URL exposes only the current build, not downloadable history. Its core version must match `engines.dsh.minimum` in `apps/desktop/src-tauri/resources/manifest.jsonc`; update the ZIP, checksum, and recommendation together when changing versions. Other platforms use the existing GitHub source.
 
 ## Requirements
 
 | Tool | Requirement / source |
 | --- | --- |
-| Node.js | `22.22.0+` for the managed runtime; CI uses Node 22.x ([manifest](<../src-tauri/resources/manifest.jsonc>), [CI setup](<../.github/actions/setup-node-pnpm/action.yml>)) |
+| Node.js | `22.22.0+` for the managed runtime; CI uses Node 22.x ([manifest](<../apps/desktop/src-tauri/resources/manifest.jsonc>), [CI setup](<../.github/actions/setup-node-pnpm/action.yml>)) |
 | pnpm | `11.7.0`, pinned by [package.json](<../package.json>) |
-| Rust | `1.93+`; current stable recommended. The patched [notification crate](<../src-tauri/vendor/tauri-plugin-notifications/Cargo.toml#L14>) sets this minimum. |
+| Rust | `1.93+`; current stable recommended. The patched [notification crate](<../crates/tauri-plugin-notifications/Cargo.toml#L14>) sets this minimum. |
 
 | Platform | Toolchain |
 | --- | --- |
 | Windows | MSVC C++ build tools and WebView2 |
-| macOS | Xcode 16+ with Swift 6; Command Line Tools alone are insufficient for the notification backend ([Cargo.toml](<../src-tauri/Cargo.toml#L46-L48>)) |
+| macOS | Xcode 16+ with Swift 6; Command Line Tools alone are insufficient for the notification backend ([Cargo.toml](<../apps/desktop/src-tauri/Cargo.toml#L46-L48>)) |
 | Linux | WebKit2GTK 4.1 headers; CI installs `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf` ([CI](<../.github/workflows/ci.yml>)) |
 
 macOS runtime minimum is 12+, while the web UI requires Safari 17.4+ capabilities. Linux runtime workarounds are in the [online docs](https://dshtauri.mintlify.site).
@@ -56,14 +56,14 @@ dependencies for their own platform. Do not include a development machine's
 `node_modules` in the tarballs.
 
 Better Sidebar remains an optional npm preset. Its package name and core-specific
-version rules are declared in `src-tauri/resources/manifest.jsonc`: `^0.21.1` for
+version rules are declared in `apps/desktop/src-tauri/resources/manifest.jsonc`: `^0.21.1` for
 core `^0.1.7-rc.1`, and `latest` for core `^0.2.0-rc.1`. It downloads from npm when
 selected for installation and retains normal registry update detection. Fixed
 OSS tarball sources do not probe npm for updates.
 
 To upgrade, upload a new versioned, immutable tarball URL and keep old objects.
 Update the relevant catalog URL and the plugin's version and core compatibility in
-`src-tauri/resources/manifest.jsonc`, then run:
+`apps/desktop/src-tauri/resources/manifest.jsonc`, then run:
 
 ```bash
 pnpm install --no-frozen-lockfile --ignore-scripts
@@ -74,7 +74,7 @@ CI uses `--frozen-lockfile`; packaging rejects version drift or missing
 compatibility with the recommended core. Built-in plugin updates ship with the next
 desktop release; uploading to OSS alone does not update installed applications.
 Restore all three files together to roll back. See the
-[resource guide](<../src-tauri/resources/README.md#dsh-im-from-oss>) for package contents.
+[resource guide](<../apps/desktop/src-tauri/resources/README.md#dsh-im-from-oss>) for package contents.
 
 ## Validation
 
@@ -84,7 +84,7 @@ The scripts in [package.json](<../package.json>) map to these explicit, non-watc
 | --- | --- |
 | `test` | `node node_modules/vitest/vitest.mjs run` |
 | `test:unit` | `node node_modules/vitest/vitest.mjs run --project unit` |
-| `test:e2e:plugin` | `node node_modules/vitest/vitest.mjs run --project plugin` |
+| `test:e2e:desktop:heavy` | `node node_modules/vitest/vitest.mjs run --project desktop-heavy` |
 | `test:e2e:desktop` | `node node_modules/vitest/vitest.mjs run --project desktop` |
 
 E2E requires prepared fixtures/runtime and, for desktop tests, a debug binary. Follow the [plugin test guide](<./specs/plugin.test.md>) and [desktop test guide](<./specs/desktop.test.md>); do not trigger builds just to validate documentation or plugin edits.
@@ -92,23 +92,23 @@ E2E requires prepared fixtures/runtime and, for desktop tests, a debug binary. F
 Rust checks from the repository root:
 
 ```bash
-cargo check --manifest-path src-tauri/Cargo.toml --locked
-cargo test --manifest-path src-tauri/Cargo.toml --all-features --locked
+cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml --locked
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --all-features --locked
 ```
 
 Use `git diff --check` for documentation-only edits. Tests must use isolated data, never real user profiles.
 
 ## Reduced motion for chat following
 
-At desktop startup, the [patch](<../src-tauri/src/service/patch/scroll_follow.rs>) for compatible managed chat bundles ([#1114](https://github.com/dsh-tauri/deepseek-harness-desktop/issues/1114)) makes chat and process-group following use the existing `jump` path when the DSH document root has `data-reduce-motion` or the system requests `prefers-reduced-motion: reduce`. This also cancels an active smooth scroll. Normal startup, early startup and `--patch-core` are covered; missing files or changed upstream anchors are logged and skipped without rewriting unknown versions.
+At desktop startup, the managed-chat-bundle patch for compatible managed chat bundles ([#1114](https://github.com/dsh-tauri/deepseek-harness-desktop/issues/1114)) makes chat and process-group following use the existing `jump` path when the DSH document root has `data-reduce-motion` or the system requests `prefers-reduced-motion: reduce`. This also cancels an active smooth scroll. Normal startup, early startup and `--patch-core` are covered; missing files or changed upstream anchors are logged and skipped without rewriting unknown versions.
 
 The deployment owns the root attribute. This patch does not disable motion by default, inject CSS, or implement `?reduce-motion=0` / browser persistence. Official pages without the attribute retain smooth behavior unless the system requests reduced motion. Set the attribute inside the **DSH page / frame**; for a temporary check, run `document.documentElement.setAttribute('data-reduce-motion', '')` in that frame's console. Values `0` and `false` still count as present. Restore motion with `document.documentElement.removeAttribute('data-reduce-motion')` and a non-reduced system preference. Manual changes do not survive refresh and are read on the next follow call.
 
-The [regression tests](<../test/scroll-follow-patch.test.ts>) compare the released class with the production replacement; Rust tests run the same JavaScript contract on the actual `apply_at` file output. These are logic checks, not M5 / multi-display GPU measurements or full browser pagination coverage. Performance claims still need a same-device before/after comparison.
+The regression tests compare the released class with the production replacement; Rust tests run the same JavaScript contract on the actual `apply_at` file output. These are logic checks, not M5 / multi-display GPU measurements or full browser pagination coverage. Performance claims still need a same-device before/after comparison.
 
 ## Chat follow anchor
 
-[#1187](https://github.com/dsh-tauri/deepseek-harness-desktop/issues/1187) reports laggy scrolling and pointer movement in macOS WKWebView while the same page is fine in Chrome. The compatible chat bundle keys `overflow-anchor: none` off `[data-conversation-scroll]:has(.EvIC1a_root[data-chat-following-tail])`; WebKit re-runs selector matching over the whole conversation subtree on every node removal inside that scrollport, and the follow path removes and re-inserts nodes continuously. The [patch](<../src-tauri/src/service/patch/chat_follow_anchor.rs>) mirrors the committed follow intent onto the enclosing `[data-conversation-scroll]` from `ScrollFollow.bind`/`setFollowing` and switches the rule to a plain attribute selector. A scrollport can host several followers (main conversation and process groups), so the attribute reflects whether any of them is still following and is written only when that result changes, uses the same best-effort/idempotent/anchor-skip semantics as above, and the [regression tests](<../test/chat-follow-anchor-patch.test.ts>) replay the mirroring contract against the released and patched class.
+[#1187](https://github.com/dsh-tauri/deepseek-harness-desktop/issues/1187) reports laggy scrolling and pointer movement in macOS WKWebView while the same page is fine in Chrome. The compatible chat bundle keys `overflow-anchor: none` off `[data-conversation-scroll]:has(.EvIC1a_root[data-chat-following-tail])`; WebKit re-runs selector matching over the whole conversation subtree on every node removal inside that scrollport, and the follow path removes and re-inserts nodes continuously. The chat-follow anchor patch (`apps/desktop/src-tauri/src/service/patch/`) mirrors the committed follow intent onto the enclosing `[data-conversation-scroll]` from `ScrollFollow.bind`/`setFollowing` and switches the rule to a plain attribute selector. A scrollport can host several followers (main conversation and process groups), so the attribute reflects whether any of them is still following and is written only when that result changes, uses the same best-effort/idempotent/anchor-skip semantics as above, and the regression tests replay the mirroring contract against the released and patched class.
 
 ## Runtime isolation
 
@@ -126,6 +126,6 @@ The [regression tests](<../test/scroll-follow-patch.test.ts>) compare the releas
 
 ## Release references
 
-- [Built-in plugin/resource guide](<../src-tauri/resources/README.md#built-in-internal-plugins>) — registration and bundled resources
+- [Built-in plugin/resource guide](<../apps/desktop/src-tauri/resources/README.md#built-in-internal-plugins>) — registration and bundled resources
 - [macOS workflow](<../.github/workflows/build-macos.yml>) and [release workflow](<../.github/workflows/release.yml>) — Developer ID signing, notarization, and CI secrets
-- [Resource manifest](<../src-tauri/resources/manifest.jsonc>) — runtime versions, plugin inventory, and preset compatibility rules
+- [Resource manifest](<../apps/desktop/src-tauri/resources/manifest.jsonc>) — runtime versions, plugin inventory, and preset compatibility rules

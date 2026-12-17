@@ -9,9 +9,9 @@ import { taskTabFeature } from './task-tab'
 import { taskTabRuntime, taskTabSeats } from './task-tab.test.harness'
 
 vi.mock('dsh-tauri/client', async () => ({
-  ...await import('../../../../dsh-tauri/src/client/register'),
-  ...await import('../../../../dsh-tauri/src/client/modules/valtio-define'),
-  ...await import('../../../../dsh-tauri/src/client/locale'),
+  ...await import('../../../../builtin-plugin-tauri/src/client/register'),
+  ...await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'),
+  ...await import('../../../../builtin-plugin-tauri/src/client/locale'),
 }))
 vi.mock('../components/task-tab', () => ({ TaskTab: () => null }))
 vi.mock('../components/task-tab-title', () => ({ TaskTabTitle: () => null }))

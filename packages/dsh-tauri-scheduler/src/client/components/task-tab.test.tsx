@@ -64,8 +64,8 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
 })
 vi.mock('dsh-tauri-ui/client', async () => {
   const ui = await import('./scheduler-client.test.ui')
-  const { Calendar } = await import('../../../../dsh-tauri-ui/src/client/components/icons')
-  const { styles } = await import('../../../../dsh-tauri-ui/src/client/constants/theme')
+  const { Calendar } = await import('../../../../builtin-plugin-ui/src/client/components/icons')
+  const { styles } = await import('../../../../builtin-plugin-ui/src/client/constants/theme')
   return { ...await ui.schedulerClientUi(), Calendar, styles }
 })
 

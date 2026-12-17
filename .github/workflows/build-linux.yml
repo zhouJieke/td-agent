@@ -46,29 +46,20 @@ jobs:
         uses: ./.github/actions/setup-node-pnpm
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.98.1
         with:
-          toolchain: stable
+          toolchain: 1.98.1
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: release-linux-${{ matrix.arch }}
 
       - name: Install system dependencies
-        shell: bash
-        run: |
-          apt_ok=0
-          for i in {1..3}; do
-            if timeout 180 sudo apt-get update \
-              -o Acquire::Retries=5 \
-              -o Acquire::http::Timeout=60 \
-              -o Acquire::https::Timeout=60 \
-              -o Acquire::ftp::Timeout=60; then
-              apt_ok=1
-              break
-            fi
-            echo "apt-get update 失败，准备重试 ($i/3)..."
-            sleep 10
-          done
-          [ "$apt_ok" = "1" ] || { echo "apt-get update 连续 3 次失败，中止"; exit 1; }
-          # squashfs-tools 提供 mksquashfs，供 AppImage 宿主库剔除后重打包使用。
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf gstreamer1.0-plugins-good gstreamer1.0-plugins-bad squashfs-tools
+        uses: ./.github/actions/install-linux-deps
+        with:
+          packages: libappindicator3-dev librsvg2-dev patchelf gstreamer1.0-plugins-good gstreamer1.0-plugins-bad squashfs-tools
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -85,30 +76,26 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm tauri build --bundles appimage,deb ${{ inputs.version != '' && '--config src-tauri/tauri.nightly.conf.json' || '' }}
 
-      # Tauri 固定的 linuxdeploy 会把构建镜像的 libwayland-*/libxkbcommon/libxcb/
-      # libXau/libXdmcp 一并打进 AppImage，AppRun 又把这些库置于 LD_LIBRARY_PATH 首位；
-      # 较新发行版（Arch/CachyOS、Fedora 44…）的宿主 Mesa 因而加载到旧库，EGL 协商失败，
-      # WebKit 在 eglGetDisplay 失败时直接 abort()——WebKitWebProcess SIGABRT、无窗口无日志
-      # （上游 tauri#15976，本仓 #620）。.deb 用系统库，不受影响。
-      # 必须在签名/上传之前完成：本步会重写 AppImage 字节。
       - name: Drop over-bundled host-interface libs from the AppImage
         shell: bash
         run: |
-          mapfile -d '' appimages < <(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print0)
+          python3 -B scripts/test_fix_appimage_host_libs.py
+          python3 -B scripts/test_appimage_lib_closure.py
+          python3 -B scripts/test_linux_host_abi_ceiling.py
+          mapfile -d '' appimages < <(find apps/desktop/src-tauri/target/release/bundle/appimage -name '*.AppImage' -print0)
           [ "${#appimages[@]}" -gt 0 ] || { echo '::error::no AppImage was produced'; exit 1; }
           for appimage in "${appimages[@]}"; do
             bash scripts/fix-appimage-host-libs.sh --require-removal "$appimage"
           done
 
       - name: Normalize release asset names
-        run: node scripts/rename-release-assets.mjs src-tauri/target/release/bundle/appimage src-tauri/target/release/bundle/deb
+        run: node scripts/rename-release-assets.mjs apps/desktop/src-tauri/target/release/bundle/appimage apps/desktop/src-tauri/target/release/bundle/deb
 
-      - name: Verify arm64 glibc ABI
-        if: matrix.arch == 'arm64'
+      - name: Verify host ABI and ELF dependency closure
         shell: bash
         run: |
-          mapfile -d '' artifacts < <(find src-tauri/target/release/bundle/appimage src-tauri/target/release/bundle/deb -type f \( -name '*.AppImage' -o -name '*.deb' \) -print0)
-          [ "${#artifacts[@]}" -gt 0 ] || { echo '::error::no Linux arm64 artifacts were produced'; exit 1; }
+          mapfile -d '' artifacts < <(find apps/desktop/src-tauri/target/release/bundle/appimage apps/desktop/src-tauri/target/release/bundle/deb -type f \( -name '*.AppImage' -o -name '*.deb' \) -print0)
+          [ "${#artifacts[@]}" -gt 0 ] || { echo '::error::no Linux artifacts were produced'; exit 1; }
           bash scripts/check-linux-glibc-abi.sh --max 2.35 "${artifacts[@]}"
 
       - name: Upload build outputs
@@ -116,7 +103,7 @@ jobs:
         with:
           name: release-linux-${{ matrix.arch }}
           path: |
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
           retention-days: 7

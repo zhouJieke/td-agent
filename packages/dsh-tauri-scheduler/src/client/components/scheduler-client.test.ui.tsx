@@ -42,19 +42,19 @@ export function PrimitiveMenu({ open, anchor, items = [], onSelect, portal, chil
 
 export async function schedulerClientUi() {
   const [action, button, card, checkbox, chip, icon, icons, segmented, select, tag, text, textarea, theme] = await Promise.all([
-    import('../../../../dsh-tauri-ui/src/client/components/action'),
-    import('../../../../dsh-tauri-ui/src/client/components/button'),
-    import('../../../../dsh-tauri-ui/src/client/components/card'),
-    import('../../../../dsh-tauri-ui/src/client/components/checkbox'),
-    import('../../../../dsh-tauri-ui/src/client/components/chip'),
-    import('../../../../dsh-tauri-ui/src/client/components/icon'),
-    import('../../../../dsh-tauri-ui/src/client/components/icons'),
-    import('../../../../dsh-tauri-ui/src/client/components/segmented-control'),
-    import('../../../../dsh-tauri-ui/src/client/components/select'),
-    import('../../../../dsh-tauri-ui/src/client/components/tag'),
-    import('../../../../dsh-tauri-ui/src/client/components/text'),
-    import('../../../../dsh-tauri-ui/src/client/components/textarea'),
-    import('../../../../dsh-tauri-ui/src/client/constants/theme'),
+    import('../../../../builtin-plugin-ui/src/client/components/action'),
+    import('../../../../builtin-plugin-ui/src/client/components/button'),
+    import('../../../../builtin-plugin-ui/src/client/components/card'),
+    import('../../../../builtin-plugin-ui/src/client/components/checkbox'),
+    import('../../../../builtin-plugin-ui/src/client/components/chip'),
+    import('../../../../builtin-plugin-ui/src/client/components/icon'),
+    import('../../../../builtin-plugin-ui/src/client/components/icons'),
+    import('../../../../builtin-plugin-ui/src/client/components/segmented-control'),
+    import('../../../../builtin-plugin-ui/src/client/components/select'),
+    import('../../../../builtin-plugin-ui/src/client/components/tag'),
+    import('../../../../builtin-plugin-ui/src/client/components/text'),
+    import('../../../../builtin-plugin-ui/src/client/components/textarea'),
+    import('../../../../builtin-plugin-ui/src/client/constants/theme'),
   ])
   return {
     ...icons,

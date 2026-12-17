@@ -2,15 +2,13 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { satisfies } from 'semver'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
-import { readManifest } from './bundle-metadata.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
 const PACKAGES_ROOT = join(REPO_ROOT, 'packages')
-const BUNDLE_PACKAGE = join(PACKAGES_ROOT, 'dsh-tauri-bundle', 'package.json')
-const RESOURCE_ROOT = join(REPO_ROOT, 'src-tauri', 'resources')
+const BUNDLE_PACKAGE = join(PACKAGES_ROOT, 'builtin-plugin-bundle', 'package.json')
+const RESOURCE_ROOT = join(REPO_ROOT, 'apps/desktop/src-tauri', 'resources')
 /** 运行期实际依赖的部署产物：`resources/node_modules/<name>`（Tauri 只捆绑 `resources/**`） */
 const DEPLOYED_NODE_MODULES = join(RESOURCE_ROOT, 'node_modules')
 
@@ -41,29 +39,6 @@ function bundledPackageNames(): string[] {
     throw new Error('PLUGIN_BUNDLE_EMPTY: dsh-tauri-bundle must depend on plugins')
   }
   return names
-}
-
-interface BundledPluginEntry {
-  id: string
-  version?: string | { version: string, dsh: string }[]
-}
-
-export function verifyBundledPluginVersions(root: string, plugins: readonly BundledPluginEntry[], coreVersion: string): void {
-  for (const plugin of plugins) {
-    if (!plugin.version) {
-      continue
-    }
-    const ranges = typeof plugin.version === 'string'
-      ? [plugin.version]
-      : plugin.version.filter(pair => satisfies(coreVersion, pair.dsh, { includePrerelease: true })).map(pair => pair.version)
-    if (ranges.length === 0) {
-      throw new Error(`PLUGIN_DEPLOY_CORE_UNSUPPORTED: ${plugin.id} has no version for core ${coreVersion}`)
-    }
-    const { version } = JSON.parse(readFileSync(join(root, plugin.id, 'package.json'), 'utf8')) as { version?: string }
-    if (!version || !ranges.some(range => satisfies(version, range, { includePrerelease: true }))) {
-      throw new Error(`PLUGIN_DEPLOY_VERSION_MISMATCH: ${plugin.id}@${version ?? 'missing'} expected ${ranges.join(' || ')} for core ${coreVersion}`)
-    }
-  }
 }
 
 /**
@@ -121,14 +96,10 @@ function verifyMaterialized(root: string): void {
  * （见 docs/specs/desktop.baisc.md「host 禁止静态引用 @deepseek-ai/*」）。整段排除即可，
  * 不必逐个删——它们只被 @deepseek-ai 自身互相引用。
  */
-const RUNTIME_PROVIDED_SCOPES = ['@deepseek-ai'] as const
+const RUNTIME_PROVIDED_SCOPES = ['@deepseek-ai', '@earendil-works'] as const
 
-const DEAD_SUBTREES = [
-  join('unstorage', 'node_modules', 'h3'),
-  join('dingtalk-stream', 'vite-node.mjs'),
-  join('@nanmicoder', 'dsh-agent-teams', 'lib', 'client'),
-  join('puppeteer-core', 'lib', 'es5-iife'),
-] as const
+/** 确认为死枝的嵌套子树：插件只走 `unstorage` 主入口，`server` 子路径与它依赖的 h3 v1 无人引用。 */
+const DEAD_SUBTREES = [join('unstorage', 'node_modules', 'h3')] as const
 
 /** 部署工具自身的记账文件，不参与运行期解析。 */
 const DEPLOY_METADATA = ['.pnpm', '.bin', '.modules.yaml', '.pnpm-workspace-state-v1.json'] as const
@@ -137,10 +108,10 @@ const DEPLOY_METADATA = ['.pnpm', '.bin', '.modules.yaml', '.pnpm-workspace-stat
 const NON_RUNTIME_EXTENSIONS = [/\.map$/, /\.d\.(ts|cts|mts)$/] as const
 
 /** 版权与许可声明必须随包分发，不参与裁剪。 */
-const ATTRIBUTION_BASENAMES = /^(?:licen[cs]e|notice|copying|third[\s_-]party[\s_-]notices)/i
+const ATTRIBUTION_BASENAMES = /^(?:licen[cs]e|notice|copying)/i
 
 /** 说明性文档与变更记录，运行期不加载。 */
-const DOCUMENTATION_BASENAMES = /^(?:readme|changelog|changes|history|authors|contributors)(?:\.(?:txt|rst|markdown))?$/i
+const DOCUMENTATION_BASENAMES = /^(?:readme|changelog|changes|history|authors|contributors)/i
 const DOCUMENTATION_EXTENSIONS = /\.md$/i
 
 /**
@@ -163,33 +134,95 @@ const FALLBACK_CONDITION = 'default'
 const RUNTIME_FILE_PATTERN = /\.(?:js|cjs|mjs)$/
 const BUILD_TOOL_PEERS = ['typescript', '@genapi/shared'] as const
 
-export function relativeSpecifiers(source: string): string[] {
-  return moduleSpecifiers(source).filter(specifier => specifier.startsWith('.'))
+/**
+ * 部署树的原生可选依赖必须一次带全宿主与远端平台。这棵树既是本机插件的解析根，
+ * 也会被 SSH 插件原样打包同步到远端（`dsh-tauri-remote` 的 plugins-sync），而
+ * `pnpm deploy` 默认只落构建机平台的绑定：Windows 上打出的包装到 Linux 远端即
+ * `Cannot find module '@tailwindcss/oxide-linux-x64-gnu'`（issue #1389）。
+ *
+ * 只取 glibc：musl 绑定不在远端矩阵内（远端只有 glibc 主机），却会拖垮 Linux
+ * AppImage 打包——linuxdeploy 会对 AppDir 里每个 ELF 跑 `ldd`，在 glibc 主机上
+ * 解析 musl 的 `.node` 报 `libc.so: invalid ELF header` 直接失败
+ * （`failed to run linuxdeploy`，v0.30.4 两架构同挂）。
+ */
+const DEPLOY_PLATFORM_ARGS = [
+  '--os',
+  'current',
+  '--os',
+  'linux',
+  '--os',
+  'darwin',
+  '--cpu',
+  'x64',
+  '--cpu',
+  'arm64',
+  '--libc',
+  'glibc',
+] as const
+
+/**
+ * 远端安装矩阵（`builtin-plugin-remote` 的 assets 表：linux x64、linux arm64、
+ * macOS x64；远端 Windows 与 macOS arm64 明确不支持）必需的原生绑定。
+ * 均为 glibc/原生绑定，不含 musl（见上方 linuxdeploy 说明）。
+ */
+const REMOTE_NATIVE_BINDINGS = [
+  '@tailwindcss/oxide-linux-x64-gnu',
+  '@tailwindcss/oxide-linux-arm64-gnu',
+  '@tailwindcss/oxide-darwin-x64',
+] as const
+
+/**
+ * musl 绑定不属于远端矩阵（远端只有 glibc 主机），却会让 linuxdeploy 在 glibc 主机上
+ * `ldd` musl 共享对象时因 `libc.so: invalid ELF header` 直接失败，拖垮 AppImage 打包。
+ * `pnpm deploy` 的 `--libc` 并不能可靠排除它们（会把可选平台包都落盘），这里显式剔除，
+ * 与 `verifyRemoteNativeBindings` 一删一验，保证进入 AppDir 的绑定只有 glibc 三种。
+ */
+const FOREIGN_LIBC_BINDINGS = [
+  '@tailwindcss/oxide-linux-x64-musl',
+  '@tailwindcss/oxide-linux-arm64-musl',
+] as const
+
+export function pruneForeignLibcBindings(root: string): void {
+  for (const name of FOREIGN_LIBC_BINDINGS) {
+    rmSync(join(root, name), { recursive: true, force: true })
+  }
 }
 
-function moduleSpecifiers(source: string): string[] {
+/** 每个绑定包都带一个 `.node` 原生模块；缺了它远端 require 会退回 WASI 并最终抛错。 */
+export function verifyRemoteNativeBindings(root: string): void {
+  const missing = REMOTE_NATIVE_BINDINGS.filter((name) => {
+    const dir = join(root, name)
+    return !existsSync(dir) || !collectFiles(dir).some(file => file.endsWith('.node'))
+  })
+  if (missing.length > 0) {
+    throw new Error(`PLUGIN_DEPLOY_NATIVE_MISSING:\n  ${missing.join('\n  ')}`)
+  }
+}
+
+function moduleSpecifiers(source: string, optionalRequire?: string): string[] {
   const specifiers: string[] = []
   const file = ts.createSourceFile('runtime.js', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
-  ts.forEachChild(file, node => visit(node, false))
+  ts.forEachChild(file, visit)
   return specifiers
 
-  function visit(node: ts.Node, requireShadowed: boolean): void {
-    const shadowed = requireShadowed || (ts.isFunctionLike(node)
-      && node.parameters.some(parameter => ts.isIdentifier(parameter.name) && parameter.name.text === 'require'))
+  function visit(node: ts.Node): void {
     let target: ts.Node | undefined
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
       target = node.moduleSpecifier
     }
     else if (ts.isCallExpression(node) && (
       node.expression.kind === ts.SyntaxKind.ImportKeyword
-      || (!shadowed && ts.isIdentifier(node.expression) && node.expression.text === 'require')
+      || (ts.isIdentifier(node.expression) && node.expression.text === 'require')
     )) {
       target = node.arguments[0]
     }
     if (target && ts.isStringLiteralLike(target)) {
+      if (target.text === optionalRequire && ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        return
+      }
       specifiers.push(target.text)
     }
-    ts.forEachChild(node, child => visit(child, shadowed))
+    ts.forEachChild(node, visit)
   }
 }
 
@@ -202,6 +235,7 @@ interface PackageManifest {
   exports?: unknown
   main?: string
   module?: string
+  dsh?: { taiwind?: string }
 }
 
 interface DeploymentIndex {
@@ -308,15 +342,16 @@ function entryTargets(manifest: PackageManifest): string[] {
       walk(child)
     }
   }
-  if (manifest.exports === undefined) {
-    for (const key of ['main', 'module'] as const) {
-      const value = manifest[key]
-      if (typeof value === 'string' && !value.includes('*')) {
-        targets.push(value.replace(/^\.\//, ''))
-      }
+  for (const key of ['main', 'module'] as const) {
+    const value = manifest[key]
+    if (typeof value === 'string' && !value.includes('*')) {
+      targets.push(value.replace(/^\.\//, ''))
     }
   }
   walk(manifest.exports)
+  if (manifest.dsh?.taiwind) {
+    targets.push(manifest.dsh.taiwind)
+  }
   return targets
 }
 
@@ -339,7 +374,7 @@ function collectFiles(dir: string, out: string[] = []): string[] {
 }
 
 /** 版权与许可声明必须随包分发，技能子树同样整棵保留，其余说明性文档与 sourcemap、类型声明一律可裁。 */
-export function isNonRuntimeFile(rel: string): boolean {
+function isNonRuntimeFile(rel: string): boolean {
   const name = basename(rel)
   if (ATTRIBUTION_BASENAMES.test(name)) {
     return false
@@ -373,7 +408,7 @@ function removeEmptyDirectories(root: string): void {
 
 /** 相对说明符的落点：命中的文件本身，或作为目录落点时其整棵子树。 */
 function relativeTarget(fromDir: string, specifier: string): string | null {
-  const base = fileURLToPath(new URL(specifier, pathToFileURL(`${resolve(fromDir)}${sep}`)))
+  const base = resolve(fromDir, specifier)
   if (existsSync(base) && statSync(base).isDirectory()) {
     return base
   }
@@ -390,8 +425,12 @@ function relativeTarget(fromDir: string, specifier: string): string | null {
  * import/require 的落点——`debug@4` 的 main 就在 `src/` 下，`@kwsites/file-exists`
  * 的 `dist/index.js` 又 `require('./src')`，只看入口清单会把这些目录整片删掉。
  */
-function pruneNonRuntimeFiles(root: string): number {
+function pruneNonRuntimeFiles(root: string, specifierCache: Map<string, string[]>): number {
   const index = deploymentIndex(root)
+  const dirFiles = new Map<string, string[]>()
+  for (const dir of index.dirs) {
+    dirFiles.set(dir, collectFiles(dir))
+  }
   const inPruneSegment = (rel: string): boolean => {
     const segments = rel.split(sep)
     return segments.some((segment, i) => i < segments.length - 1 && PRUNE_SEGMENTS.has(segment))
@@ -413,58 +452,61 @@ function pruneNonRuntimeFiles(root: string): number {
       files.add(relative(root, path))
     }
   }
-  const entryFiles = new Set<string>()
-  const entryDirs = new Set<string>()
+  const guardedFiles = new Set<string>()
+  const guardedDirs = new Set<string>()
   for (const dir of index.dirs) {
-    guardInto(entryFiles, entryDirs, join(dir, 'package.json'))
+    guardInto(guardedFiles, guardedDirs, join(dir, 'package.json'))
     for (const target of entryTargets(index.manifests.get(dir) as PackageManifest)) {
-      guardInto(entryFiles, entryDirs, relativeTarget(dir, `./${target}`) ?? join(dir, target))
+      guardInto(guardedFiles, guardedDirs, relativeTarget(dir, `./${target}`) ?? join(dir, target))
     }
   }
-  let guardedFiles = entryFiles
-  let guardedDirs = entryDirs
-  // 收敛到不动点：守护集只能由「自身会存活」的文件贡献。否则被裁目录内的文件会互相
-  // 引用而自我豁免（yaml 的 browser 构建整棵保留）。
+  const runtimeFiles: Array<{ file: string, rel: string }> = []
+  for (const files of dirFiles.values()) {
+    for (const file of files) {
+      if (RUNTIME_FILE_PATTERN.test(file)) {
+        runtimeFiles.push({ file, rel: relative(root, file) })
+      }
+    }
+  }
+  const scanned = new Set<string>()
   for (;;) {
-    const survivors: string[] = []
-    for (const dir of index.dirs) {
-      for (const file of collectFiles(dir)) {
-        if (!RUNTIME_FILE_PATTERN.test(file)) {
+    const prevFiles = guardedFiles.size
+    const prevDirs = guardedDirs.size
+    for (const { file, rel } of runtimeFiles) {
+      if (scanned.has(file)) {
+        continue
+      }
+      if (!(guardedFiles.has(rel) || insideGuardedDir(guardedDirs, rel) || !inPruneSegment(rel))) {
+        continue
+      }
+      scanned.add(file)
+      let specifiers = specifierCache.get(file)
+      if (!specifiers) {
+        specifiers = moduleSpecifiers(readFileSync(file, 'utf8'))
+        specifierCache.set(file, specifiers)
+      }
+      for (const specifier of specifiers) {
+        if (!specifier.startsWith('.')) {
           continue
         }
-        const rel = relative(root, file)
-        if (guardedFiles.has(rel) || insideGuardedDir(guardedDirs, rel) || !inPruneSegment(rel)) {
-          survivors.push(file)
-        }
-      }
-    }
-    const nextFiles = new Set(entryFiles)
-    const nextDirs = new Set(entryDirs)
-    for (const file of survivors) {
-      for (const specifier of relativeSpecifiers(readFileSync(file, 'utf8'))) {
         const target = relativeTarget(dirname(file), specifier)
         if (target !== null) {
-          guardInto(nextFiles, nextDirs, target)
+          guardInto(guardedFiles, guardedDirs, target)
         }
       }
     }
-    const stable = nextFiles.size === guardedFiles.size && nextDirs.size === guardedDirs.size
-    guardedFiles = nextFiles
-    guardedDirs = nextDirs
-    if (stable) {
+    if (guardedFiles.size === prevFiles && guardedDirs.size === prevDirs) {
       break
     }
   }
   const removable: string[] = []
-  for (const dir of index.dirs) {
-    for (const file of collectFiles(dir)) {
+  for (const files of dirFiles.values()) {
+    for (const file of files) {
       const rel = relative(root, file)
-      // 技能子树是运行期资源（技能提供者在装载时扫描）：整棵保留，既不看扩展名，
-      // 也不按 src/test/browser 目录段裁剪。
       if (inSkillDirectory(rel)) {
         continue
       }
-      if (isNonRuntimeFile(rel) && !entryFiles.has(rel)) {
+      if (isNonRuntimeFile(rel)) {
         removable.push(file)
         continue
       }
@@ -475,8 +517,8 @@ function pruneNonRuntimeFiles(root: string): number {
   }
   for (const file of removable) {
     rmSync(file, { force: true })
+    specifierCache.delete(file)
   }
-  removeEmptyDirectories(root)
   return removable.length
 }
 
@@ -519,8 +561,7 @@ function pruneOrphanPackages(root: string, pluginNames: readonly string[]): stri
 }
 
 /** 裁剪可能删掉入口之外的内部模块（如 `require('./common')`），逐条验证相对说明符仍可解析。 */
-function verifyRelativeSpecifiers(root: string): number {
-  const index = deploymentIndex(root)
+function verifyRelativeSpecifiers(root: string, index: DeploymentIndex, specifierCache: Map<string, string[]>): number {
   const missing: string[] = []
   let checked = 0
   for (const dir of index.dirs) {
@@ -532,7 +573,13 @@ function verifyRelativeSpecifiers(root: string): number {
       if (!RUNTIME_FILE_PATTERN.test(file)) {
         continue
       }
-      for (const specifier of moduleSpecifiers(readFileSync(file, 'utf8'))) {
+      const optionalRequire = index.manifests.get(dir)?.name === '@tailwindcss/oxide' && file === join(dir, 'index.js')
+        ? './tailwindcss-oxide.wasi.cjs'
+        : undefined
+      const specifiers = optionalRequire
+        ? moduleSpecifiers(readFileSync(file, 'utf8'), optionalRequire)
+        : (specifierCache.get(file) ?? moduleSpecifiers(readFileSync(file, 'utf8')))
+      for (const specifier of specifiers) {
         if (specifier === 'dsh-h3/genapi' || specifier.startsWith('dsh-h3/genapi/')) {
           throw new Error(`PLUGIN_DEPLOY_BUILD_TOOL_REQUIRED: ${relative(root, file)} -> ${specifier}`)
         }
@@ -560,8 +607,7 @@ function verifyRelativeSpecifiers(root: string): number {
   return checked
 }
 
-function verifyDeployedClosure(root: string): void {
-  const index = deploymentIndex(root)
+function verifyDeployedClosure(root: string, index: DeploymentIndex): void {
   for (const dir of index.dirs) {
     const manifest = index.manifests.get(dir) as PackageManifest
     for (const name of requiredDependencies(manifest)) {
@@ -624,25 +670,23 @@ export function pruneDeployment(root: string, pluginNames: readonly string[]): v
   for (const subtree of DEAD_SUBTREES) {
     rmSync(join(root, subtree), { recursive: true, force: true })
   }
+  pruneForeignLibcBindings(root)
   pruneBuildTools(root)
+  const specifierCache = new Map<string, string[]>()
   const orphans = pruneOrphanPackages(root, pluginNames)
-  const files = pruneNonRuntimeFiles(root)
+  const files = pruneNonRuntimeFiles(root, specifierCache)
   for (const name of DEPLOY_METADATA) {
     rmSync(join(root, name), { recursive: true, force: true })
   }
   removeEmptyDirectories(root)
-  verifyDeployedClosure(root)
-  const specifiers = verifyRelativeSpecifiers(root)
+  const finalIndex = deploymentIndex(root)
+  verifyDeployedClosure(root, finalIndex)
+  const specifiers = verifyRelativeSpecifiers(root, finalIndex, specifierCache)
   console.log(`[build:plugins] pruned ${orphans.length} orphan packages and ${files} non-runtime files (${specifiers} relative specifiers verified)`)
 }
 
 function main(): void {
   const names = bundledPackageNames()
-  const manifest = readManifest(REPO_ROOT) as {
-    engines: { dsh: { recommend: string } }
-    plugins: { 'built-in': BundledPluginEntry[] }
-  }
-  verifyBundledPluginVersions(join(PACKAGES_ROOT, 'dsh-tauri-bundle', 'node_modules'), manifest.plugins['built-in'], manifest.engines.dsh.recommend)
   // 先生成最新 dist，再打包 production 闭包。部署到独立临时目录并校验通过后，
   // 才把自包含的 node_modules 落到 `resources/node_modules`：任一环节失败即中止，
   // 绝不留下半成品资源。
@@ -681,6 +725,7 @@ function main(): void {
       '--prod',
       '--config.inject-workspace-packages=true',
       '--config.node-linker=hoisted',
+      ...DEPLOY_PLATFORM_ARGS,
       deployTarget,
     ])
     const deployed = join(temp, 'node_modules')
@@ -688,8 +733,8 @@ function main(): void {
       throw new Error(`PLUGIN_DEPLOY_EMPTY: pnpm deploy did not produce node_modules at ${deployed}`)
     }
     materializeTree(deployed, DEPLOYED_NODE_MODULES)
-    verifyBundledPluginVersions(DEPLOYED_NODE_MODULES, manifest.plugins['built-in'], manifest.engines.dsh.recommend)
     pruneDeployment(DEPLOYED_NODE_MODULES, names)
+    verifyRemoteNativeBindings(DEPLOYED_NODE_MODULES)
     verifyMaterialized(DEPLOYED_NODE_MODULES)
     console.log(`[build:plugins] deployed ${names.length} plugins to ${RESOURCE_ROOT}`)
   }

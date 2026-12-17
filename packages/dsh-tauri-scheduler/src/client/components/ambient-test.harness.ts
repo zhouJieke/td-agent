@@ -40,20 +40,20 @@ export function ambientTurn(tasks: readonly TaskView[], cursor = Number.POSITIVE
 
 export async function ambientClientFacade() {
   return {
-    ...await import('../../../../dsh-tauri/src/client/modules/valtio-define'),
-    ...await import('../../../../dsh-tauri/src/client/modules/reause'),
-    ...await import('../../../../dsh-tauri/src/client/modules/date-fns'),
-    ...await import('../../../../dsh-tauri/src/client/modules/tailwind-variants'),
+    ...await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'),
+    ...await import('../../../../builtin-plugin-tauri/src/client/modules/reause'),
+    ...await import('../../../../builtin-plugin-tauri/src/client/modules/date-fns'),
+    ...await import('../../../../builtin-plugin-tauri/src/client/modules/tailwind-variants'),
   }
 }
 
 export async function ambientUiFacade() {
   return {
-    ...await import('../../../../dsh-tauri-ui/src/client/components/action'),
-    ...await import('../../../../dsh-tauri-ui/src/client/components/button'),
-    ...await import('../../../../dsh-tauri-ui/src/client/components/card'),
-    ...await import('../../../../dsh-tauri-ui/src/client/components/icon'),
-    ...await import('../../../../dsh-tauri-ui/src/client/components/icons'),
+    ...await import('../../../../builtin-plugin-ui/src/client/components/action'),
+    ...await import('../../../../builtin-plugin-ui/src/client/components/button'),
+    ...await import('../../../../builtin-plugin-ui/src/client/components/card'),
+    ...await import('../../../../builtin-plugin-ui/src/client/components/icon'),
+    ...await import('../../../../builtin-plugin-ui/src/client/components/icons'),
     ...await import('./ambient-test.ui').then(ui => ({ Menu: ui.AmbientMenu, Modal: ui.AmbientModal, Toast: ui.AmbientToast })),
   }
 }
