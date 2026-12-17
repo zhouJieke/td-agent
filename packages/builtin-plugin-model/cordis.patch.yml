@@ -12,3 +12,8 @@
       name: dsh-tauri-model
     - id: dsh-taiwind
       name: dsh-taiwind
+
+- id: llm-deepseek
+  disabled: true
+- id: llm-deepseek-account
+  disabled: true
