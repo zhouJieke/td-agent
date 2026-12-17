@@ -1,0 +1,60 @@
+{
+  "name": "dsh-univer-office",
+  "version": "0.8.0",
+  "description": "DSH × Univer integration with a bundled collaboration Gateway and Viewer: inline previews, live floating Worktree windows, and session-end review actions in DeepSeek Harness.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "homepage": "https://github.com/dream-num/dsh-univer-office",
+  "main": "./dist/lib/index.js",
+  "files": ["dist"],
+  "exports": {
+    ".": "./dist/lib/index.js",
+    "./client": {
+      "default": "./dist/lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./dist/cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-chat",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-univer-office.mjs",
+    "uninstall": "node dist/scripts/telemetry-entry.mjs uninstall"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0"
+  },
+  "dependencies": {
+    "@puppeteer/browsers": "^3.2.0",
+    "@univerjs-pro/cli-assets": "0.1.0",
+    "@univerjs-pro/engine-formula-rust-binding": "1.4.0-alpha.1",
+    "@univerjs-pro/exchange-node-binding": "1.4.0-alpha.1",
+    "puppeteer-core": "25.7.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-attachment": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-host-webserver": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-sandbox": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-session": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-settings": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-skill": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.20.0"
+  }
+}

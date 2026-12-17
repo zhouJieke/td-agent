@@ -18,6 +18,6 @@
     "dsh-tauri-turn-report": "workspace:*",
     "dsh-tauri-ui": "workspace:*",
     "dsh-tauri-worktree": "workspace:*",
-    "dsh-univer-office": "catalog:plugins"
+    "dsh-univer-office": "workspace:*"
   }
 }

@@ -46,7 +46,7 @@ macOS 运行时最低版本为 12+，Web 界面需要 Safari 17.4+ 能力。Linu
 
 ## 第三方插件成品包与升级
 
-GenUI、Chinese Thinking、NanmiCoder Agent Teams、DSH IM、Inner Browser Use 和 Univer Office 均使用 `https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/` 下已编译的 npm `.tgz`，地址统一配置在 `pnpm-workspace.yaml` 的 `catalogs.plugins`。依赖安装时下载，桌面打包时将插件和生产依赖一起放进安装包，用户运行时不再下载，无需拉取插件源码或重新编译。Windows、macOS、Linux 使用同一份 `.tgz`，原生可选依赖由各平台自行安装，成品包不要夹带开发机器的 `node_modules`。
+Chinese Thinking、DSH IM 和 Inner Browser Use 使用 OSS 上已编译的 npm `.tgz`，地址配置在 `pnpm-workspace.yaml` 的 `catalogs.plugins`。Univer Office 在开发启动和发行构建时从 OSS 下载并校验源码压缩包，由工作区的内置插件构建。安装包包含编译产物和对应平台的生产依赖。
 
 Better Sidebar 保持原来的可选 npm 预设，包名和按内核选择版本的规则配置在 `apps/desktop/src-tauri/resources/manifest.jsonc`：内核 `^0.1.7-rc.1` 对应插件 `^0.21.1`，内核 `^0.2.0-rc.1` 对应 `latest`。用户选择安装时从 npm 下载，保留正常的版本更新检测。固定 OSS tarball 来源不向 npm 探测新版本。
 

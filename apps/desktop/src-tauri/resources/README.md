@@ -259,11 +259,9 @@ declare a `description`.
 
 ### Published third-party plugins
 
-GenUI, Chinese Thinking, NanmiCoder Agent Teams, DSH IM, Inner Browser Use, and
-Univer Office use precompiled npm tarballs hosted under
-`https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/`. Their URLs are declared in
-the `plugins` catalog in `pnpm-workspace.yaml`, referenced by
-`packages/dsh-tauri-bundle/package.json`.
+Chinese Thinking, DSH IM, and Inner Browser Use use precompiled npm tarballs
+hosted under `https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/`. The `plugins` catalog in
+`pnpm-workspace.yaml` declares these URLs for `packages/builtin-plugin-bundle`.
 Commit `pnpm-lock.yaml` with dependency changes. Their `plugins.built-in` entries
 use the same startup installation and
 repair path as workspace plugins; GenUI is no longer an optional preset.
@@ -289,10 +287,18 @@ our own plugins.
 Agent Teams declares a React 18 peer while this desktop uses React 19. Keep the
 upstream declaration unchanged and verify its client panel on a desktop build.
 
-Univer Office's Puppeteer dependency is pinned to its declared minimum `25.7.0`
-by a package-scoped workspace override. The newer Puppeteer release selected a
-Chromium BiDi package rejected by `trustPolicy: no-downgrade`; the override keeps
-that policy intact. Office rendering and Inner Browser Use require a locally
+### Univer Office from OSS source
+
+The built-in workspace package downloads the OSS `dsh-univer-office-0.8.0.tar.gz`
+source archive, checks its pinned SHA-256, and builds it before desktop development
+starts or release resources are deployed. The installer includes the resulting
+Host, Client, Gateway, Viewer, skills, and production dependencies.
+
+Univer Office `0.8.0` is enabled for Harness `>=0.3.0-rc.1 <0.4.0`.
+Electron 44.11.5 embeds Node 24.22.3 and is supported by the Harness native loader.
+The workspace package pins its Puppeteer dependency to `25.7.0` to retain the
+compatible Chromium BiDi dependency under `trustPolicy: no-downgrade`.
+Office rendering and Inner Browser Use require a locally
 installed compatible browser; its executable is not included with these plugins.
 Chromium BiDi's declared Zod dependency remains in the production closure.
 

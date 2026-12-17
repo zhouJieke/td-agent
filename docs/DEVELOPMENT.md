@@ -46,14 +46,11 @@ For portable desktop/plugin development, use separate terminals for the plugin w
 
 ## Third-party plugin packages and upgrades
 
-GenUI, Chinese Thinking, NanmiCoder Agent Teams, DSH IM, Inner Browser Use, and
-Univer Office use precompiled npm tarballs from
-`https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/`. Their URLs are declared in
-`catalogs.plugins` in `pnpm-workspace.yaml`. The installer includes these plugins
-and their production dependencies; no plugin source checkout or rebuild is needed.
-Windows, macOS, and Linux use the same tarballs and install native optional
-dependencies for their own platform. Do not include a development machine's
-`node_modules` in the tarballs.
+Chinese Thinking, DSH IM, and Inner Browser Use use precompiled OSS npm tarballs
+declared in `catalogs.plugins` in `pnpm-workspace.yaml`. The Univer Office
+workspace package builds a checksum-pinned OSS source archive before development
+startup or release packaging. The installer includes the compiled plugins and
+their platform-specific production dependencies.
 
 Better Sidebar remains an optional npm preset. Its package name and core-specific
 version rules are declared in `apps/desktop/src-tauri/resources/manifest.jsonc`: `^0.21.1` for

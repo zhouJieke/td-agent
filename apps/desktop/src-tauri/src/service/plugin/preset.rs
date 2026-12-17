@@ -481,9 +481,15 @@ pub(crate) fn bundled_plugin_dir_from(resources: Option<&Path>, id: &str) -> Opt
         if let Some(dir) = dev_plugin_dir(id) {
             return Some(dir);
         }
-        let installed = dev_plugins_root().with_file_name("node_modules").join(id);
-        if installed.join("package.json").is_file() {
-            return Some(installed);
+        let packages = dev_plugins_root();
+        for root in [
+            packages.join("builtin-plugin-bundle").join("node_modules"),
+            packages.with_file_name("node_modules"),
+        ] {
+            let installed = root.join(id);
+            if installed.join("package.json").is_file() {
+                return Some(installed);
+            }
         }
     }
     if let Some(candidate) = resources.and_then(|root| find_bundled_in_root(root, id)) {

@@ -173,19 +173,23 @@ it('accepts a deploy tree that carries every binding the remote matrix needs', (
   expect(() => verifyRemoteNativeBindings(root)).not.toThrow()
 })
 
-it('removes musl bindings so linuxdeploy cannot choke on them during AppImage bundling', () => {
+it.each([
+  '@tailwindcss/oxide',
+  '@univerjs-pro/engine-formula-rust-binding',
+  '@univerjs-pro/exchange-node-binding',
+])('removes %s musl bindings and preserves glibc for AppImage bundling', (packageName) => {
   const root = mkdtempSync(join(tmpdir(), 'plugin-deploy-native-'))
   roots.push(root)
   for (const name of ['linux-x64-gnu', 'linux-arm64-gnu', 'linux-x64-musl', 'linux-arm64-musl']) {
-    const dir = join(root, '@tailwindcss', `oxide-${name}`)
+    const dir = join(root, `${packageName}-${name}`)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, `tailwindcss-oxide.${name}.node`), '')
   }
   pruneForeignLibcBindings(root)
-  expect(existsSync(join(root, '@tailwindcss', 'oxide-linux-x64-musl'))).toBe(false)
-  expect(existsSync(join(root, '@tailwindcss', 'oxide-linux-arm64-musl'))).toBe(false)
-  expect(existsSync(join(root, '@tailwindcss', 'oxide-linux-x64-gnu'))).toBe(true)
-  expect(existsSync(join(root, '@tailwindcss', 'oxide-linux-arm64-gnu'))).toBe(true)
+  expect(existsSync(join(root, `${packageName}-linux-x64-musl`))).toBe(false)
+  expect(existsSync(join(root, `${packageName}-linux-arm64-musl`))).toBe(false)
+  expect(existsSync(join(root, `${packageName}-linux-x64-gnu`))).toBe(true)
+  expect(existsSync(join(root, `${packageName}-linux-arm64-gnu`))).toBe(true)
 })
 
 it('tolerates musl bindings in the tree, they are not part of the remote matrix', () => {

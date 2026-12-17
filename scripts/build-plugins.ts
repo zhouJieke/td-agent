@@ -191,6 +191,10 @@ const REMOTE_NATIVE_BINDINGS = [
 const FOREIGN_LIBC_BINDINGS = [
   '@tailwindcss/oxide-linux-x64-musl',
   '@tailwindcss/oxide-linux-arm64-musl',
+  '@univerjs-pro/engine-formula-rust-binding-linux-x64-musl',
+  '@univerjs-pro/engine-formula-rust-binding-linux-arm64-musl',
+  '@univerjs-pro/exchange-node-binding-linux-x64-musl',
+  '@univerjs-pro/exchange-node-binding-linux-arm64-musl',
 ] as const
 
 export function pruneForeignLibcBindings(root: string): void {
