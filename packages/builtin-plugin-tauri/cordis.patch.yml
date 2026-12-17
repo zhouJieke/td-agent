@@ -19,5 +19,7 @@
 - id: action-cards
   config:
     enabled: false
-- id: client-ui-action-cards
+- id: creation-recommendations
+  disabled: true
+- id: plugin-recommendations
   disabled: true
