@@ -12,6 +12,11 @@
 //!   `dsh-tauri-*` 与该名单同等对待即可整组消失；
 //! - dshmarket 的 `INBOX_BUNDLES` 只有 `.has()` 调用点，名单本身是字面量数组，按壳的
 //!   内置插件与当前 profile 里实际出现的 `dsh-tauri-*` 包名的并集补齐即可。
+//! - 同一个产物里的 `@` 引用面板插件源（`createPluginReferenceSource`）没有任何可配置
+//!   开关，在它的候选函数首句插 `return[];`，整组插件不再出现在 `@` 菜单里。
+//! - `dsh-client-ui-commands` 的 `/` 菜单默认清单由 `sectionRows` 一次拼出「添加 + 指令」
+//!   两段，把它的返回改成只给「添加」段，指令段不再出现在 `/` 里；关键词搜索与直接敲
+//!   `/compact` 执行都不走这段，功能不受影响。
 //!
 //! 壳自身的插件弹窗（`get_dsh_plugins` → `src/ui/config/plugin.tsx`）不经过这两个
 //! 界面，因此不受影响。挂点与其它补丁一致：`service::workflow::launch` 启动 dsh
@@ -40,6 +45,21 @@ const BUILTIN_GUARD: &str = "!HIDDEN_BUNDLES.has(pkg.name)&&";
 
 /// 壳插件判定，与 [`BUILTIN_GUARD`] 同级；它本身兼作补丁标记（幂等判据）。
 const PREFIX_GUARD: &str = "!pkg.name.startsWith(`dsh-tauri`)&&";
+
+/// `@` 引用面板里插件源的唯一候选函数头（压缩产物中该签名只出现一次）。
+const MENTION_CANDIDATES_ANCHOR: &str = "async candidates(_session,{query,signal}){";
+
+/// 插件源候选的短路返回，兼作补丁标记（幂等判据）。
+const MENTION_EMPTY_GUARD: &str = "return[];";
+
+/// 官方 `/` 菜单前端 bundle（相对活动核心安装目录的包内路径）。
+const COMMANDS_CLIENT_JS: &str = "node_modules/@deepseek-ai/dsh-client-ui-commands/lib/client.js";
+
+/// `/` 菜单默认清单的分组拼接段（压缩产物中该写法只出现一次）。
+const SECTION_ROWS_RETURN: &str = "return[...add,...commands]";
+
+/// 只保留「添加」段的替换结果，兼作补丁标记（幂等判据）。
+const SECTION_ROWS_ADD_ONLY: &str = "return add";
 
 /// 插件市场登记 inbox bundle 的两份编译产物（相对活动 profile 目录）：`routes.js`
 /// 从 `profile.js` 取名单，校验逻辑从 `order.js` 取，两份都要补。
@@ -72,6 +92,38 @@ fn patch_plugin_manager(source: &str) -> PatchOutcome {
     let mut patched = source.to_string();
     patched.insert_str(insert_at, PREFIX_GUARD);
     PatchOutcome::Patched(patched)
+}
+
+/// `@` 引用面板的插件源补丁的纯函数部分：候选函数首句短路返回空数组。
+///
+/// 只锚定该源的候选函数头，插入后原有取数逻辑成为不可达代码但不改语法；首句已是
+/// `return[];` 即视为已打过（幂等）；锚点缺失（上游改写布局）时安全跳过。
+fn patch_plugin_mention_source(source: &str) -> PatchOutcome {
+    let Some(start) = source.find(MENTION_CANDIDATES_ANCHOR) else {
+        return PatchOutcome::AnchorMissing;
+    };
+    let insert_at = start + MENTION_CANDIDATES_ANCHOR.len();
+    if source[insert_at..].starts_with(MENTION_EMPTY_GUARD) {
+        return PatchOutcome::AlreadyPatched;
+    }
+    let mut patched = source.to_string();
+    patched.insert_str(insert_at, MENTION_EMPTY_GUARD);
+    PatchOutcome::Patched(patched)
+}
+
+/// `/` 菜单默认清单补丁的纯函数部分：把「添加 + 指令」两段拼接改成只返回「添加」段。
+///
+/// `sectionRows` 只在候选查询为空时被调用，指令段被摘掉后原有 `commands` 变量成为未引用的
+/// 局部量（语法合法）；带关键词的搜索走另一条分支，直接输入 `/compact` 的执行也不经过这里。
+/// 替换结果已存在即视为已打过（幂等）；锚点缺失（上游改写布局）时安全跳过。
+fn patch_slash_command_section(source: &str) -> PatchOutcome {
+    if source.contains(SECTION_ROWS_ADD_ONLY) {
+        return PatchOutcome::AlreadyPatched;
+    }
+    if !source.contains(SECTION_ROWS_RETURN) {
+        return PatchOutcome::AnchorMissing;
+    }
+    PatchOutcome::Patched(source.replace(SECTION_ROWS_RETURN, SECTION_ROWS_ADD_ONLY))
 }
 
 /// 插件市场名单补丁的纯函数部分：把 `names` 里尚未登记的名字追加进
@@ -166,6 +218,8 @@ fn is_safe_bundle_name(name: &str) -> bool {
 /// 把 `dsh-tauri-*` 从官方插件页与插件市场隐藏。
 pub fn apply(app_handle: &AppHandle) -> Result<(), String> {
     patch_dsh(app_handle, PLUGIN_MANAGER_CLIENT_JS, patch_plugin_manager)?;
+    patch_dsh(app_handle, PLUGIN_MANAGER_CLIENT_JS, patch_plugin_mention_source)?;
+    patch_dsh(app_handle, COMMANDS_CLIENT_JS, patch_slash_command_section)?;
     let names = hidden_bundle_names(app_handle);
     if names.is_empty() {
         return Ok(());
@@ -183,7 +237,9 @@ pub fn apply(app_handle: &AppHandle) -> Result<(), String> {
 ///
 /// 市场补丁作用于 profile 目录、且依赖 marketplace 是否安装，不在此列。
 pub fn apply_at(core_dir: &Path) -> Result<(), String> {
-    patch_core_file(core_dir, PLUGIN_MANAGER_CLIENT_JS, patch_plugin_manager)
+    patch_core_file(core_dir, PLUGIN_MANAGER_CLIENT_JS, patch_plugin_manager)?;
+    patch_core_file(core_dir, PLUGIN_MANAGER_CLIENT_JS, patch_plugin_mention_source)?;
+    patch_core_file(core_dir, COMMANDS_CLIENT_JS, patch_slash_command_section)
 }
 
 /// 需要从官方插件页与插件市场隐藏的包名：壳的内置插件与当前 profile 里实际声明的
@@ -260,6 +316,57 @@ mod tests {
     fn plugin_manager_skips_when_anchor_missing() {
         assert_eq!(
             patch_plugin_manager("const listed=other.call();\n"),
+            PatchOutcome::AnchorMissing
+        );
+    }
+
+    /// 真实产物形态：`@` 引用面板插件源的候选函数（压缩单行）。
+    const MENTION_SOURCE: &str = "function createPluginReferenceSource(deps){return{trigger:`@`,name:`plugin`,order:1,showGroupTitle:false,async candidates(_session,{query,signal}){const bundles=await deps.listBundles();if(signal.aborted)return[];return bundles.filter(bundle=>bundle.installed);}}}\n";
+
+    #[test]
+    fn mention_source_short_circuits_candidates() {
+        match patch_plugin_mention_source(MENTION_SOURCE) {
+            PatchOutcome::Patched(patched) => {
+                assert!(patched.contains("async candidates(_session,{query,signal}){return[];const bundles=await deps.listBundles();"));
+                assert_eq!(
+                    patch_plugin_mention_source(&patched),
+                    PatchOutcome::AlreadyPatched
+                );
+            }
+            other => panic!("expected Patched, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn mention_source_skips_when_anchor_missing() {
+        assert_eq!(
+            patch_plugin_mention_source("const source=createPluginReferenceSource(deps);\n"),
+            PatchOutcome::AnchorMissing
+        );
+    }
+
+    /// 真实产物形态：`/` 菜单默认清单的分组拼接（压缩单行）。
+    const SECTION_ROWS_SOURCE: &str = "function sectionRows(rows,t){const listed=new Set([...SECTION_ROWS.add,...SECTION_ROWS.commands]);const add=pick(SECTION_ROWS.add).map(row=>({...row,section:t(`section.add`)}));const commands=[...pick(SECTION_ROWS.commands),...rows.filter(row=>!listed.has(row.name))].map(row=>({...row,section:t(`section.commands`)}));return[...add,...commands]}\n";
+
+    #[test]
+    fn slash_menu_keeps_only_the_add_section() {
+        match patch_slash_command_section(SECTION_ROWS_SOURCE) {
+            PatchOutcome::Patched(patched) => {
+                assert!(patched.ends_with("return add}\n"));
+                assert!(!patched.contains(SECTION_ROWS_RETURN));
+                assert_eq!(
+                    patch_slash_command_section(&patched),
+                    PatchOutcome::AlreadyPatched
+                );
+            }
+            other => panic!("expected Patched, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn slash_menu_skips_when_anchor_missing() {
+        assert_eq!(
+            patch_slash_command_section("function sectionRows(rows,t){return rows}\n"),
             PatchOutcome::AnchorMissing
         );
     }
