@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,9 +10,13 @@ import { fileURLToPath } from 'node:url'
 const sourceUrl = 'https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-univer-office-0.8.0.tar.gz'
 const sourceSha256 = '8e9d983893df00cd1db90e88bd0a6d3659f0c54ba2b8d1f6c9af9e1dace7479c'
 const packageRoot = fileURLToPath(new URL('../packages/builtin-plugin-univer-office/', import.meta.url))
+const openRetryPatch = fileURLToPath(new URL('../patches/dsh-univer-office@0.8.0-worker-open-retry.patch', import.meta.url))
 const output = join(packageRoot, 'dist')
 const stampFile = '.source-build'
-const sourceBuild = createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex')
+const sourceBuild = createHash('sha256')
+  .update(readFileSync(fileURLToPath(import.meta.url)))
+  .update(readFileSync(openRetryPatch))
+  .digest('hex')
 const requiredFiles = ['lib/index.js', 'lib/client.js', 'artifacts/gateway.cjs', 'artifacts/viewer/index.html', 'cordis.patch.yml']
 
 if (existsSync(join(output, stampFile))
@@ -37,6 +42,7 @@ try {
   const archivePath = join(buildRoot, 'source.tar.gz')
   writeFileSync(archivePath, archive)
   execFileSync('tar', ['-xzf', archivePath, '--strip-components=1', '-C', buildRoot])
+  execFileSync('git', ['apply', '--whitespace=error-all', openRetryPatch], { cwd: buildRoot, stdio: 'inherit' })
 
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
   const toolchain = ['exec', '--yes', '--package=node@24.22.3', '--package=pnpm@11.23.0', '--', 'pnpm']
