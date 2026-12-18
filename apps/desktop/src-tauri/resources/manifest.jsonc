@@ -121,7 +121,7 @@
         "repo": "https://github.com/dream-num/dsh-univer-office",
         "version": [
           {
-            "version": "0.8.0",
+            "version": "0.8.1",
             "dsh": ">=0.3.0-rc.1 <0.4.0"
           }
         ]

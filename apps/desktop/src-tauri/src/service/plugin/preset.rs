@@ -5,12 +5,13 @@
 
 use crate::AppHandle;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
 use crate::config;
-use crate::config::manifest::{Manifest, PluginEntry, PluginVersion};
+use crate::config::manifest::{BUNDLED_MANIFEST, Manifest, PluginEntry, PluginVersion};
 
 /// 插件静态信息，对应清单中的条目
 #[derive(Debug, Clone)]
@@ -327,7 +328,7 @@ pub(crate) fn bundled_plugin_dir(app_handle: &AppHandle, id: &str) -> Option<Pat
     bundled_plugin_dir_from(resources.as_deref(), id)
 }
 
-/// AppImage 内置插件稳定副本根：`<app_data>/internal-plugins/<版本>`。
+/// AppImage 内置插件稳定副本根。
 ///
 /// 只有 AppImage 需要：镜像每次启动都挂载到新的临时目录，随包资源路径随之变化
 /// （issue #1411），直接拿它当 `link:` 目标会让启动自愈每次都判定路径失效、
@@ -349,8 +350,13 @@ pub(crate) fn appimage_bundled_root_at(base: &Path) -> Option<PathBuf> {
 fn appimage_bundled_root_from(is_appimage: bool, base: &Path) -> Option<PathBuf> {
     is_appimage.then(|| {
         base.join(BUNDLED_PLUGINS_DIR)
-            .join(env!("CARGO_PKG_VERSION"))
+            .join(stable_bundled_root_name())
     })
+}
+
+fn stable_bundled_root_name() -> String {
+    let manifest_hash = Sha256::digest(BUNDLED_MANIFEST.as_bytes());
+    format!("{}-{manifest_hash:x}", env!("CARGO_PKG_VERSION"))
 }
 
 /// 稳定副本命中即返回；副本缺失时先整棵复制随包部署树，再探测。
@@ -540,7 +546,7 @@ fn package_json_description(raw: &str) -> Option<String> {
 pub(crate) fn remove_legacy_bundled_plugins(app_handle: &AppHandle) -> Result<(), String> {
     let mut candidates = stale_stable_bundled_roots(
         &config::get_base_dir(app_handle).join(BUNDLED_PLUGINS_DIR),
-        env!("CARGO_PKG_VERSION"),
+        &stable_bundled_root_name(),
         STABLE_ROOT_GRACE,
     );
     if let Ok(root) = app_handle.path().resource_dir() {
@@ -568,7 +574,7 @@ const STABLE_ROOT_GRACE: std::time::Duration = std::time::Duration::from_secs(24
 /// 修改时间读不到时按「仍在使用」处理，宁可少删。
 fn stale_stable_bundled_roots(
     plugins_root: &Path,
-    current_version: &str,
+    current_root_name: &str,
     grace: std::time::Duration,
 ) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(plugins_root) else {
@@ -581,7 +587,7 @@ fn stale_stable_bundled_roots(
         .filter(|path| path.is_dir())
         .filter(|path| {
             path.file_name()
-                .is_none_or(|name| name.to_string_lossy() != current_version)
+                .is_none_or(|name| name.to_string_lossy() != current_root_name)
         })
         .filter(|path| !touched_recently(path, now, grace))
         .collect()
@@ -1589,6 +1595,32 @@ mod tests {
     }
 
     #[test]
+    fn appimage_reinstall_loads_new_office_even_when_desktop_version_is_unchanged() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("app-data");
+        let resources = temp.path().join("resources");
+        let source = resources.join("node_modules");
+        let id = "dsh-univer-office";
+        let old_root = base
+            .join(BUNDLED_PLUGINS_DIR)
+            .join(env!("CARGO_PKG_VERSION"));
+        write_bundled_package(&source, id, "0.8.0");
+        ensure_stable_bundled_root(&old_root, &source).unwrap();
+        write_bundled_package(&source, id, "0.8.1");
+
+        let new_root = appimage_bundled_root_from(true, &base).unwrap();
+        let new_plugin = stable_bundled_dir(Some(&resources), &new_root, id).unwrap();
+        let old_plugin = stable_bundled_plugin_dir(&old_root, id).unwrap();
+        let version = |plugin: &Path| {
+            let manifest = std::fs::read(plugin.join("package.json")).unwrap();
+            serde_json::from_slice::<serde_json::Value>(&manifest).unwrap()["version"].clone()
+        };
+        assert_eq!(version(&new_plugin), "0.8.1");
+        assert_eq!(version(&old_plugin), "0.8.0");
+        assert_ne!(bundled_dep_spec(&new_plugin), bundled_dep_spec(&old_plugin));
+    }
+
+    #[test]
     fn appimage_stable_root_is_gated_by_the_appimage_runtime() {
         let base = Path::new("dsh-app-data");
         assert_eq!(appimage_bundled_root_from(false, base), None);
@@ -1596,7 +1628,7 @@ mod tests {
             appimage_bundled_root_from(true, base),
             Some(
                 base.join(BUNDLED_PLUGINS_DIR)
-                    .join(env!("CARGO_PKG_VERSION"))
+                    .join(stable_bundled_root_name())
             )
         );
     }

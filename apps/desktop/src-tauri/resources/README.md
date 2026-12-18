@@ -287,14 +287,16 @@ our own plugins.
 Agent Teams declares a React 18 peer while this desktop uses React 19. Keep the
 upstream declaration unchanged and verify its client panel on a desktop build.
 
-### Univer Office from OSS source
+### Univer Office from OSS
 
-The built-in workspace package downloads the OSS `dsh-univer-office-0.8.0.tar.gz`
-source archive, checks its pinned SHA-256, and builds it before desktop development
-starts or release resources are deployed. The installer includes the resulting
-Host, Client, Gateway, Viewer, skills, and production dependencies.
+The built-in workspace package downloads the precompiled OSS
+`dsh-univer-office-0.8.1.tgz`, checks its pinned SHA-256, and extracts it before
+desktop development starts or release resources are deployed. The preparation
+step patches the Host to retry once if the initial collaboration Worker open
+loses IPC. The installer includes the Host, Client, Gateway, Viewer, skills, and
+production dependencies.
 
-Univer Office `0.8.0` is enabled for Harness `>=0.3.0-rc.1 <0.4.0`.
+Univer Office `0.8.1` is enabled for Harness `>=0.3.0-rc.1 <0.4.0`.
 Electron 44.11.5 embeds Node 24.22.3 and is supported by the Harness native loader.
 The workspace package pins its Puppeteer dependency to `25.7.0` to retain the
 compatible Chromium BiDi dependency under `trustPolicy: no-downgrade`.
