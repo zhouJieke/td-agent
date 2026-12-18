@@ -23,3 +23,10 @@
   disabled: true
 - id: plugin-recommendations
   disabled: true
+
+- id: preset-chat
+  disabled: true
+- id: preset-minimal
+  disabled: true
+- id: preset-cordis
+  disabled: true
