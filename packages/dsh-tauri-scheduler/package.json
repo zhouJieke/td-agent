@@ -71,7 +71,8 @@
     "dsh-tauri-ui": "workspace:*",
     "h3": "catalog:",
     "lodash-es": "catalog:utils",
-    "pathe": "catalog:utils"
+    "pathe": "catalog:utils",
+    "unstorage": "catalog:utils"
   },
   "devDependencies": {
     "@types/lodash-es": "catalog:types",

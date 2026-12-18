@@ -1,3 +1,13 @@
+- id: ui-settings-web-search
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-deepseek-api
+  disabled: true
+- id: web-fetch-http
+  disabled: true
 - insert:
     - id: dsh-tauri-extension
       name: dsh-tauri-extension

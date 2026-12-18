@@ -25,12 +25,14 @@ describe('apply provider lifecycle', () => {
       webServer: { register: vi.fn(() => () => {}) },
       credentials: { readRecord: async () => undefined },
       systemPrompt: { section: vi.fn() },
+      agents: { list: () => [] },
+      on: vi.fn(),
     }
     const ctx = {
       inject: vi.fn((names: string[], callback: (context: unknown) => unknown) => {
         const granted = Object.create(host) as typeof host
         for (const key of Object.keys(host)) {
-          if (names.includes(key))
+          if (names.includes(key) || key === 'on')
             continue
           Object.defineProperty(granted, key, {
             get() {
@@ -79,6 +81,8 @@ describe('apply provider lifecycle', () => {
       webServer: { register: vi.fn(() => () => {}) },
       get: (name: string) => (name === 'hmr' ? { runExclusive: async () => {} } : undefined),
       systemPrompt: { section: vi.fn() },
+      agents: { list: () => [] },
+      on: vi.fn(),
     }
     const ctx = {
       inject: vi.fn((_names: string[], callback: (context: unknown) => unknown) => callback(host)),

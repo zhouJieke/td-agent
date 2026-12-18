@@ -11,7 +11,7 @@
     "preview": "pnpm --filter dsh-desktop preview",
     "dev:desktop": "pnpm dev:plugins & pnpm --filter dsh-desktop dev:desktop",
     "build:desktop": "pnpm --filter dsh-desktop tauri build",
-    "dev:plugins": "pnpm --filter \"./packages/builtin-plugin-*\" -r --parallel run dev",
+    "dev:plugins": "pnpm --filter \"./packages/*\" -r --parallel run dev",
     "tauri": "pnpm --filter dsh-desktop tauri",
     "preinstall": "git submodule update --init & node -e \"if (!process.env.CI) require('node:child_process').execSync('pnpx skills experimental_install', { stdio: 'inherit' })\"",
     "test": "vitest run",

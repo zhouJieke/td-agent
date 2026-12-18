@@ -224,7 +224,8 @@ describe('executor.run', () => {
   it('registers origin before starting the scheduler and owns late optional capability lifecycle', async () => {
     const context = new Context()
     contexts.push(context)
-    const register = vi.fn(() => vi.fn())
+    const disposeOrigin = vi.fn(async () => {})
+    const register = vi.fn(() => ({ dispose: disposeOrigin }))
     const start = vi.spyOn(scheduler, 'start').mockImplementation(() => {
       expect(register).toHaveBeenCalledTimes(1)
       return async () => {}
@@ -238,12 +239,12 @@ describe('executor.run', () => {
     const mounted = await context.plugin({ name: 'scheduler-origin', inject: ['tools', 'webServer'], apply })
     expect(start).toHaveBeenCalledTimes(1)
     await mounted.dispose()
-    expect(register.mock.results[0]!.value).toHaveBeenCalledTimes(1)
+    expect(disposeOrigin).toHaveBeenCalledTimes(1)
 
     const late = new Context()
     contexts.push(late)
     const stopOrigin = vi.fn()
-    const registerLate = vi.fn(() => stopOrigin)
+    const registerLate = vi.fn(() => ({ dispose: stopOrigin }))
     const stopRuntime = vi.fn(async () => {})
     start.mockImplementation(() => stopRuntime)
     vi.spyOn(console, 'warn').mockImplementation(() => {})

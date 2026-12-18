@@ -97,7 +97,7 @@
         "repo": "https://github.com/xmanrui/dsh-im",
         "version": [
           {
-            "version": "5.10.0",
+            "version": "6.0.0",
             "dsh": ">=0.2.1-rc.2"
           }
         ]

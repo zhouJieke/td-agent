@@ -759,6 +759,7 @@ fn prepare_internal_plugins(
         // 手动清过 node_modules 时声明可能残留但产物已不在）→ 重装。
         let declared = dependencies.get(&name);
         let dep_ok = declared.is_some_and(|actual| dep_matches_spec(actual, &expected));
+        let version_ok = bundled_version_matches(&entry, &bundled);
 
         let bundle_ok = manifest
             .as_ref()
@@ -769,9 +770,9 @@ fn prepare_internal_plugins(
                     .iter()
                     .any(|bundle| bundle.as_str() == Some(name.as_str()))
             });
-        if !dep_ok || !link_ok || !bundle_ok {
+        if !dep_ok || !link_ok || !bundle_ok || !version_ok {
             log::info!(
-                "INTERNAL_PLUGIN_NEEDS_REINSTALL: {name}（dep_ok={dep_ok}, actual={declared:?}, expected={expected}, link_ok={link_ok}, entry={}, problem={entry_problem:?}, bundle_ok={bundle_ok}）",
+                "INTERNAL_PLUGIN_NEEDS_REINSTALL: {name}（dep_ok={dep_ok}, actual={declared:?}, expected={expected}, link_ok={link_ok}, entry={}, problem={entry_problem:?}, bundle_ok={bundle_ok}, version_ok={version_ok}）",
                 entry.display()
             );
             // 应用升级会移动 `.app` 内的捆绑目录，旧 profile 可能留下指向上个
@@ -801,6 +802,18 @@ fn prepare_internal_plugins(
         sources_ready,
         migration_pending,
     })
+}
+
+fn package_version(directory: &Path) -> Option<String> {
+    std::fs::read(directory.join("package.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+        .and_then(|manifest| manifest.get("version")?.as_str().map(str::to_owned))
+}
+
+fn bundled_version_matches(entry: &Path, bundled: &Path) -> bool {
+    package_version(bundled)
+        .is_none_or(|version| package_version(entry).as_deref() == Some(version.as_str()))
 }
 
 fn require_running_plugins_ready(
@@ -982,7 +995,7 @@ async fn ensure_inner(
     // dep_ok=false 再装，形成不可恢复的启动死循环。保留健康链接，交给本轮 `dsh plugin
     // add` 重写依赖声明即可（pnpm 处理 link: 依赖时会自行覆盖旧入口）。
     let mut entries = HashSet::new();
-    for (_, name, entry) in &need {
+    for (id, name, entry) in &need {
         if !entries.insert(entry.clone()) {
             continue;
         }
@@ -996,7 +1009,10 @@ async fn ensure_inner(
             ids.len(),
             Some(name),
         );
-        if internal_plugin_entry_is_ready(entry) {
+        if internal_plugin_entry_is_ready(entry)
+            && bundled_plugin_dir(app_handle, id)
+                .is_none_or(|bundled| bundled_version_matches(entry, &bundled))
+        {
             log::info!(
                 "INTERNAL_PLUGIN_ENTRY_HEALTHY: keeping intact link {} (no delete + recreate)",
                 entry.display()
@@ -1719,6 +1735,58 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["builtin"]
         );
+    }
+
+    #[test]
+    fn internal_plugins_reinstall_when_bundled_version_changes() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().join("profile");
+        let source = root.path().join("source");
+        let installed = profile.join("node_modules/builtin");
+        for directory in [&profile, &source, &installed] {
+            std::fs::create_dir_all(directory).unwrap();
+            std::fs::write(directory.join("index.js"), b"export function apply() {}").unwrap();
+        }
+        std::fs::write(
+            source.join("package.json"),
+            br#"{"name":"builtin","version":"6.0.0","main":"index.js"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            installed.join("package.json"),
+            br#"{"name":"builtin","version":"5.10.0","main":"index.js"}"#,
+        )
+        .unwrap();
+        let manifest_path = profile.join("package.json");
+        std::fs::write(
+            &manifest_path,
+            serde_json::json!({
+                "dependencies": {"builtin": bundled_dep_spec(&source)},
+                "dsh": {"profile": {"bundles": ["builtin"]}}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let preset = builtin("builtin");
+        let inspect = || {
+            prepare_internal_plugins(
+                &profile,
+                root.path(),
+                &[&preset],
+                false,
+                &|_: &str| {},
+                |_| Some(source.clone()),
+            )
+            .unwrap()
+        };
+
+        assert_eq!(inspect().need[0].0, "builtin");
+        std::fs::write(
+            installed.join("package.json"),
+            br#"{"name":"builtin","version":"6.0.0","main":"index.js"}"#,
+        )
+        .unwrap();
+        assert!(inspect().need.is_empty());
     }
 
     #[test]

@@ -673,12 +673,12 @@ mod tests {
             .unwrap();
         let locked = HashMap::new();
         for spec in [
-            "https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-5.10.0.tgz",
+            "https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz",
             "https://example.com/plugin.tgz?version=1#release",
             "http://example.com/plugin.tar.gz",
         ] {
             let info = tokio::select! {
-                info = compute_update(&client, "@xmanrui/dsh-im", spec, Some("5.10.0"), &locked) => info,
+                info = compute_update(&client, "@xmanrui/dsh-im", spec, Some("6.0.0"), &locked) => info,
                 request = listener.accept() => panic!("pinned tarball triggered a registry request: {request:?}"),
             };
             assert!(!info.update_available);

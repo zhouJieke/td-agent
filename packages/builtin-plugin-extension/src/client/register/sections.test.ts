@@ -15,6 +15,8 @@ vi.mock('../locales', () => ({ locale: { text: (key: string) => key, registerLoc
 vi.mock('../store', () => ({ store: { prefill: { add: mocks.prefillAdd } } }))
 vi.mock('./skill-creator-prefill', () => ({ skillCreatorPrefillFeature: vi.fn() }))
 vi.mock('./extension-panel', () => ({ extensionPanelFeature: vi.fn() }))
+vi.mock('./computer-use-section', () => ({ computerUseSectionFeature: vi.fn() }))
+vi.mock('./mcp-panel', () => ({ mcpPanelFeature: vi.fn() }))
 vi.mock('../components/skills-tab', () => ({ SkillsTab: () => null }))
 
 interface Registration { options: Record<string, unknown>, component: unknown }
