@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react'
+import { readFileSync } from 'node:fs'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import QRCode from 'qrcode'
@@ -66,6 +67,27 @@ afterEach(async () => {
 })
 
 describe('桌面钉钉扫码登录', () => {
+  it('登录页在穿透鼠标事件的壳层内仍允许点击控件', async () => {
+    const style = document.createElement('style')
+    style.textContent = readFileSync('apps/desktop/src/ui/login/login.css', 'utf8')
+    document.head.append(style)
+    try {
+      renderPage(<div style={{ pointerEvents: 'none' }}><Login onContinue={vi.fn()} /></div>)
+      await screen.findByRole('img', { name: 'login.qr_alt' })
+      for (const control of [
+        screen.getByRole('tab', { name: 'login.wecom' }),
+        screen.getByRole('combobox', { name: 'login.language' }),
+        screen.getByLabelText('login.help'),
+        screen.getByRole('button', { name: 'login.refresh_qr' }),
+      ]) {
+        expect(getComputedStyle(control).pointerEvents).toBe('auto')
+      }
+    }
+    finally {
+      style.remove()
+    }
+  })
+
   it('退出企业工作台后清除个人信息并回到扫码页', async () => {
     let saved: typeof session | null = session
     ipc.invoke.mockImplementation(async (command) => {

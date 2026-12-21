@@ -5,6 +5,7 @@
   --login-surface: var(--color-canvas);
   --login-subtle: var(--color-panel);
   position: relative;
+  pointer-events: auto;
   display: flex;
   min-height: 100%;
   height: 100dvh;
