@@ -357,7 +357,6 @@ pub(crate) async fn ensure(app_handle: &AppHandle) -> Result<(), String> {
 }
 
 async fn ensure_scoped(app_handle: &AppHandle) -> Result<(), String> {
-    crate::service::workflow::early::wait_preparation().await?;
     let lock = ensure_lock(&crate::service::profile::active_profile(app_handle));
     let presets = load_presets(app_handle);
     let core_version = crate::service::core::active_version(app_handle);

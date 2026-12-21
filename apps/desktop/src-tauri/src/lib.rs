@@ -97,14 +97,12 @@ pub fn run() -> Result<(), String> {
     // 并让重启目标回到主程序。
     #[cfg(windows)]
     declare_taskbar_identity(&context);
-    let startup = service::workflow::early::Startup::begin(&context);
     desktop::builder()
         .invoke_handler(desktop::handler())
         .build(context)
         .map_err(|error| format!("STARTUP_FAILED: {error}"))?
         .run(move |app_handle, event| match event {
             tauri::RunEvent::Ready => {
-                startup.attach(&app_handle);
                 #[cfg(all(windows, not(debug_assertions)))]
                 if let Err(error) = desktop::single_instance::attach_current(app_handle) {
                     log::error!("SINGLE_INSTANCE_ATTACH_FAILED: {error}");
@@ -132,7 +130,7 @@ pub fn run() -> Result<(), String> {
             // 残留并把原生模块 DLL（如 sharp 的 libvips-42.dll）锁在内存，
             // 下次启动重新解压时会失败（Windows os error 32）
             tauri::RunEvent::Exit => {
-                startup.shutdown();
+                service::workflow::instances::begin_shutdown();
                 // 进行中的插件安装子进程是独立进程组，父进程退出不会连带回收；
                 // 不显式结束就会留下占着档案 / pnpm store 的孤儿，让下一次启动
                 // 永久卡在安装阶段（且日志无任何输出）。必须先于读取设置：后者与设置

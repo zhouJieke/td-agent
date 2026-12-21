@@ -294,7 +294,6 @@ pub(crate) fn escape_inherited_redirection_guard(
 
 /// 检测并启动 Harness 服务
 pub async fn start(app_handle: crate::AppHandle) -> Result<(), String> {
-    super::early::wait_preparation().await?;
     // 先于 `installed` 判断：未安装时安装流程也在当前进程里跑 pnpm，继承的强制
     // 策略同样会让新建的 junction 读不回来，必须在任何安装动作前脱离。
     #[cfg(windows)]
@@ -592,7 +591,6 @@ fn supervise_harness(
 
 /// 启动 Harness 服务进程
 pub async fn launch(app_handle: crate::AppHandle) -> Result<(), String> {
-    super::early::wait_preparation().await?;
     // start 是常规启动入口，auto_start 关闭时前端还会走 launch_harness 直接调
     // launch；两处都必须先做逃逸探测（448 下插件核对必失败，见
     // [`escape_inherited_redirection_guard`]）。

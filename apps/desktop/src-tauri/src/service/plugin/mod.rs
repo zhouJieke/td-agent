@@ -69,8 +69,7 @@ pub use install::{
     inspect_specs, install, install_specs, remove_many, update_many,
 };
 pub(crate) use installed::{
-    ProfilePackageJson, declared_packages, ensure_npmrc_at, ensure_profile_npmrc, installed_name,
-    profile_dir,
+    ProfilePackageJson, declared_packages, ensure_profile_npmrc, profile_dir,
 };
 pub(crate) use internal::cancel as cancel_internal_plugins;
 pub(crate) use internal::ensure as ensure_internal_plugins;
@@ -82,8 +81,7 @@ pub(crate) use patch_guard::{
 };
 pub(crate) use patch_yaml::{parse_patch_layer, render_patch_layer};
 pub(crate) use preset::{
-    bundled_plugin_dir_from, current_preset_hash, load_presets, preinstall_pending,
-    presets_from_manifest, remove_legacy_bundled_plugins, repo_url_of,
+    current_preset_hash, load_presets, preinstall_pending, remove_legacy_bundled_plugins, repo_url_of,
 };
 pub(crate) use process::{
     acquire_operation_lock, acquire_process_lock, is_internal_plugin_startup_failure,

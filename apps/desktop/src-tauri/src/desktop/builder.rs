@@ -60,79 +60,74 @@ pub const WINDOW_STATE_FLAGS: tauri_plugin_window_state::StateFlags =
 static EXTRA_WINDOW_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn setup(app_handle: crate::AppHandle) {
-    crate::service::workflow::early::setup(move |prepared| {
-        if !prepared {
-            if let Err(e) = crate::service::plugin::remove_legacy_bundled_plugins(&app_handle) {
-                log::warn!("legacy bundled plugins cleanup skipped: {e}");
-            }
+    if let Err(e) = crate::service::plugin::remove_legacy_bundled_plugins(&app_handle) {
+        log::warn!("legacy bundled plugins cleanup skipped: {e}");
+    }
 
-            crate::service::workflow::sweep_orphan_harness(&app_handle);
+    crate::service::workflow::sweep_orphan_harness(&app_handle);
 
-            // 独立 Node 运行时已废弃：清掉历史安装留下的 `$AppData/runtime`，避免它以
-            // 陈旧文件继续被诊断信息或用户误认为有效运行时。
-            if let Err(e) = crate::service::migrate::remove_legacy_node_runtime(&app_handle) {
-                log::warn!("legacy node runtime cleanup skipped: {e}");
-            }
+    // 独立 Node 运行时已废弃：清掉历史安装留下的 `$AppData/runtime`，避免它以
+    // 陈旧文件继续被诊断信息或用户误认为有效运行时。
+    if let Err(e) = crate::service::migrate::remove_legacy_node_runtime(&app_handle) {
+        log::warn!("legacy node runtime cleanup skipped: {e}");
+    }
 
-            let dsh_home = crate::config::get_dsh_data_path(&app_handle);
-            if let Err(e) = crate::service::migrate::heal_stale_pnpm_metadata(&dsh_home) {
-                log::warn!("pnpm modules metadata self-heal skipped: {e}");
-            }
-            if let Err(e) = crate::service::migrate::remove_plugin_snapshots(&dsh_home) {
-                log::warn!("plugin snapshot cleanup skipped: {e}");
-            }
+    let dsh_home = crate::config::get_dsh_data_path(&app_handle);
+    if let Err(e) = crate::service::migrate::heal_stale_pnpm_metadata(&dsh_home) {
+        log::warn!("pnpm modules metadata self-heal skipped: {e}");
+    }
+    if let Err(e) = crate::service::migrate::remove_plugin_snapshots(&dsh_home) {
+        log::warn!("plugin snapshot cleanup skipped: {e}");
+    }
 
-            if let Err(e) = crate::service::core::retire_directory_core(&app_handle) {
-                log::warn!("legacy directory core retirement skipped: {e}");
-            }
-            // 必须在启动 Harness 之前同步迁移：入口路径可能在 setup 返回后立刻被解析，
-            // 一边启动一边改名会让刚解析出的旧路径失效。
-            if let Err(e) = crate::service::migrate::rename_legacy_core_archives(&app_handle) {
-                log::warn!("core archive migration skipped: {e}");
-            }
+    if let Err(e) = crate::service::core::retire_directory_core(&app_handle) {
+        log::warn!("legacy directory core retirement skipped: {e}");
+    }
+    // 必须在启动 Harness 之前同步迁移：入口路径可能在 setup 返回后立刻被解析，
+    // 一边启动一边改名会让刚解析出的旧路径失效。
+    if let Err(e) = crate::service::migrate::rename_legacy_core_archives(&app_handle) {
+        log::warn!("core archive migration skipped: {e}");
+    }
 
-            crate::service::profile::ensure_desktop_profile(&app_handle);
+    crate::service::profile::ensure_desktop_profile(&app_handle);
+    crate::service::workflow::instances::bind_window(
+        MAIN_WINDOW_LABEL,
+        &crate::service::profile::active_profile(&app_handle),
+    );
+    crate::service::scheduler::start(&app_handle);
+
+    #[cfg(not(debug_assertions))]
+    crate::desktop::deep_link::init(&app_handle);
+
+    let app_for_start = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let setting = crate::config::get_store_dat_setting(&app_for_start);
+        if !setting.auto_start {
+            log::debug!("auto_start disabled, skipping startup");
+            return;
         }
-
-        crate::service::workflow::instances::bind_window(
+        let profile = crate::service::workflow::instances::window_profile(
+            &app_for_start,
             MAIN_WINDOW_LABEL,
-            &crate::service::profile::active_profile(&app_handle),
         );
-        crate::service::scheduler::start(&app_handle);
+        if let Err(e) = crate::service::workflow::instances::scope(
+            profile,
+            crate::service::workflow::start(app_for_start),
+        )
+        .await
+        {
+            log::error!("start failed: {}", e);
+        }
+    });
 
-        #[cfg(not(debug_assertions))]
-        crate::desktop::deep_link::init(&app_handle);
-
-        let app_for_start = app_handle.clone();
-        tauri::async_runtime::spawn(async move {
-            let setting = crate::config::get_store_dat_setting(&app_for_start);
-            if !setting.auto_start {
-                log::debug!("auto_start disabled, skipping startup");
-                return;
-            }
-            let profile = crate::service::workflow::instances::window_profile(
-                &app_for_start,
-                MAIN_WINDOW_LABEL,
-            );
-            if let Err(e) = crate::service::workflow::instances::scope(
-                profile,
-                crate::service::workflow::start(app_for_start),
-            )
-            .await
-            {
-                log::error!("start failed: {}", e);
-            }
-        });
-
-        tauri::async_runtime::spawn(async move {
-            let setting = crate::config::get_store_dat_setting(&app_handle);
-            if !setting.installed || !setting.cli_link_enabled {
-                return;
-            }
-            if let Err(e) = crate::service::cli::sync_from_settings(&app_handle) {
-                log::warn!("cli link self-heal failed: {e}");
-            }
-        });
+    tauri::async_runtime::spawn(async move {
+        let setting = crate::config::get_store_dat_setting(&app_handle);
+        if !setting.installed || !setting.cli_link_enabled {
+            return;
+        }
+        if let Err(e) = crate::service::cli::sync_from_settings(&app_handle) {
+            log::warn!("cli link self-heal failed: {e}");
+        }
     });
 }
 

@@ -214,10 +214,6 @@ fn output_with_timeout(
 }
 
 fn node_version_output(node: &Path, args: &[&str]) -> Option<std::process::Output> {
-    #[cfg(windows)]
-    if let Some(output) = crate::service::workflow::early::probe_output(node, args, true) {
-        return output.ok();
-    }
     let mut command = std::process::Command::new(node);
     // 版本查询不应执行用户的 preload；真实服务仍沿用其 NODE_OPTIONS。
     command
@@ -428,9 +424,6 @@ pub fn find_system_git_binary() -> Option<PathBuf> {
 /// 运行 Git 并捕获输出；GUI 进程下禁止闪现控制台窗口。
 #[cfg(windows)]
 fn git_output(binary: &Path, arg: &str) -> Option<std::process::Output> {
-    if let Some(output) = crate::service::workflow::early::probe_output(binary, &[arg], false) {
-        return output.ok();
-    }
     use std::os::windows::process::CommandExt;
 
     std::process::Command::new(binary)
