@@ -121,7 +121,7 @@ jobs:
           fi
 
       - name: Normalize release asset names
-        run: node scripts/rename-release-assets.mjs apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/msi
+        run: node scripts/rename-release-assets.mjs apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis ${{ inputs.build_msi && format('apps/desktop/src-tauri/target/{0}/release/bundle/msi', matrix.target) || '' }}
 
       - name: Upload build outputs
         uses: actions/upload-artifact@v6
