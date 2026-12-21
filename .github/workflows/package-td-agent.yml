@@ -42,4 +42,5 @@ jobs:
     uses: ./.github/workflows/build-windows.yml
     with:
       source_ref: ${{ github.sha }}
+      arch: x64
       build_msi: false
