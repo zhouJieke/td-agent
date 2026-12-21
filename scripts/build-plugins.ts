@@ -110,7 +110,7 @@ const BROWSER_ONLY_FILES = new Set([
   'encoding-japanese/encoding.js',
   'puppeteer-core/lib/es5-iife/puppeteer-core-browser.js',
   'dingtalk-stream/vite-node.mjs',
-])
+].map(file => file.split('/').join(sep)))
 
 /** 部署工具自身的记账文件，不参与运行期解析。 */
 const DEPLOY_METADATA = ['.pnpm', '.bin', '.modules.yaml', '.pnpm-workspace-state-v1.json'] as const
@@ -122,7 +122,7 @@ const NON_RUNTIME_EXTENSIONS = [/\.map$/, /\.d\.(ts|cts|mts)$/] as const
 const ATTRIBUTION_BASENAMES = /^(?:licen[cs]e|notice|copying)/i
 
 /** 说明性文档与变更记录，运行期不加载。 */
-const DOCUMENTATION_BASENAMES = /^(?:readme|changelog|changes|history|authors|contributors)(?:\.[A-Za-z0-9]+)?$/i
+const DOCUMENTATION_BASENAMES = /^(?:readme|changelog|changes|history|authors|contributors)(?:\.[a-z0-9]+)?$/i
 const DOCUMENTATION_EXTENSIONS = /\.md$/i
 
 /**
