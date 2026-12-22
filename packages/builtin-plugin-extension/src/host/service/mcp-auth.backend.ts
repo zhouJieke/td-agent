@@ -19,6 +19,7 @@ const AUTHORIZATION_TIMEOUT_MS = 300_000
 const ATTEMPT_RETENTION_MS = 300_000
 const MAX_PENDING_ATTEMPTS = 8
 const DEFAULT_REDIRECT_URL = 'http://127.0.0.1/callback'
+const PREFERRED_CALLBACK_PORT = 53147
 
 interface Interaction {
   state: string
@@ -52,7 +53,7 @@ export function createMcpAuthBackend(sdk: McpOAuthSdk, credentials: McpAuthCrede
   const writeGrant = (key: string, update: (current: McpOAuthGrant) => McpOAuthGrant): Promise<unknown> =>
     credentials.modifyRecord(key, async current => ({
       kind: 'grant',
-      payload: update(current?.kind === 'grant' ? asGrant(current.payload) : {}),
+      payload: JSON.parse(JSON.stringify(update(current?.kind === 'grant' ? asGrant(current.payload) : {}))),
     }))
 
   const provider = (key: string, interaction?: Interaction): McpOAuthProvider => {
@@ -283,8 +284,17 @@ export function createMcpAuthBackend(sdk: McpOAuthSdk, credentials: McpAuthCrede
     })
 
     await new Promise<void>((resolve, reject) => {
-      listener.once('error', reject)
-      listener.listen(0, '127.0.0.1', resolve)
+      const onPreferredPortError = (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EADDRINUSE') {
+          reject(error)
+          return
+        }
+        listener.removeListener('error', onPreferredPortError)
+        listener.once('error', reject)
+        listener.listen(0, '127.0.0.1', resolve)
+      }
+      listener.once('error', onPreferredPortError)
+      listener.listen(PREFERRED_CALLBACK_PORT, '127.0.0.1', resolve)
     })
     const address = listener.address()
     if (address === null || typeof address === 'string')
