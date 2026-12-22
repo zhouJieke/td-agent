@@ -14,6 +14,14 @@ on:
           - macos
           - windows
         default: all
+      macos_arch:
+        description: macOS architecture to package
+        type: choice
+        options:
+          - all
+          - macos-aarch64
+          - macos-x86_64
+        default: all
 
 permissions:
   contents: read
@@ -29,6 +37,7 @@ jobs:
     uses: ./.github/workflows/build-macos.yml
     with:
       source_ref: ${{ github.sha }}
+      platform_filter: ${{ inputs.macos_arch || 'all' }}
     secrets:
       APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
