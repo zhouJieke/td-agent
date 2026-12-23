@@ -77,7 +77,6 @@ export function SkillHubPanel({ t, createSkill }: { t: Translate, createSkill: (
   const activeTab = state.tab === 'local' ? 'local' : 'enterprise'
   const warning = state.feedback?.kind === 'failed'
     || ((state.feedback?.kind === 'downloaded' || state.feedback?.kind === 'updated') && state.feedback.status !== 'ready')
-  const listReady = state.loadedTabs.includes(state.tab) || state.common.length > 0
   useWatchImmediate([state.tab], () => {
     void loadSkillHub()
   })
@@ -102,7 +101,14 @@ export function SkillHubPanel({ t, createSkill }: { t: Translate, createSkill: (
               )
             : (
                 <>
-                  {activeTab === 'local' || isEmpty(state.error) ? null : <Text tone="error" size="sm" role="alert">{state.error}</Text>}
+                  {activeTab === 'local' || isEmpty(state.error)
+                    ? null
+                    : (
+                        <div className="flex items-center gap-[8px]">
+                          <Text tone="error" size="sm" role="alert">{state.error}</Text>
+                          <Button variant="add" onClick={() => void loadSkillHub()}>{t('auth.retry')}</Button>
+                        </div>
+                      )}
                   {activeTab === 'local' || isEmpty(state.installedError)
                     ? null
                     : (
@@ -134,16 +140,7 @@ export function SkillHubPanel({ t, createSkill }: { t: Translate, createSkill: (
                   <div id={`${TABS_ID}-${activeTab}-panel`} role="tabpanel" className="min-w-0">
                     {activeTab === 'local'
                       ? <LocalSkills t={t} createSkill={createSkill} showDirectoryAndImport={SHOW_LOCAL_SKILL_DIRECTORY_AND_IMPORT} />
-                      : !listReady
-                          ? <Text tone="tertiary" size="sm">{t('loading')}</Text>
-                          : (
-                              <SkillCatalog
-                                t={t}
-                                hint={t('enterprise.hint')}
-                                skills={state.common}
-                                emptyText={t('enterprise.empty')}
-                              />
-                            )}
+                      : <SkillCatalog t={t} />}
                   </div>
                 </>
               )}

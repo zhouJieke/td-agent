@@ -9,6 +9,10 @@ export const skill = defineStore({
     authChecked: false,
     authRequestId: 0,
     common: [],
+    categories: [],
+    category: null,
+    commonLoading: false,
+    commonRequestId: 0,
     catalog: [],
     mine: null,
     profile: null,
@@ -53,6 +57,30 @@ export const skill = defineStore({
     setCommon(common: readonly SkillSummary[]) {
       this.common = common
     },
+    setCategories(categories: readonly string[]) {
+      this.categories = categories
+      if (this.category !== null && categories.includes(this.category))
+        return
+      this.category = categories[0] ?? null
+      this.common = []
+    },
+    selectCategory(category: string): boolean {
+      if (category === this.category || !this.categories.includes(category))
+        return false
+      this.category = category
+      this.common = []
+      return true
+    },
+    startCommonLoad(): number {
+      this.commonRequestId += 1
+      this.commonLoading = true
+      this.error = ''
+      return this.commonRequestId
+    },
+    finishCommonLoad(requestId: number) {
+      if (this.commonRequestId === requestId)
+        this.commonLoading = false
+    },
     setCatalog(catalog: readonly SkillSummary[]) {
       this.catalog = catalog
     },
@@ -87,6 +115,11 @@ export const skill = defineStore({
     },
     resetLoadedTabs() {
       this.loadedTabs = []
+      this.categories = []
+      this.category = null
+      this.common = []
+      this.commonLoading = false
+      this.commonRequestId += 1
     },
     startDownload(name: string) {
       this.downloading = [...this.downloading, name]

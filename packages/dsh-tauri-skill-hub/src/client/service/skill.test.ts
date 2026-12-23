@@ -5,8 +5,8 @@ import { deleteSkill, getInstalledSkills, getLocalSkill, getSkill, getSkills, po
 import { store } from '../store'
 import { fetchAuth } from './auth'
 import { deleteLocalSkill } from './local-skills'
-import { fetchCatalogSkills, fetchCommonSkills, fetchEmployees, fetchUserProfile, fetchUserSkills, saveUserSkills, uploadSkillZip } from './remote'
-import { closeSkillDetail, downloadSkill, fetchInstalledSkills, fetchSkillTab, loadSkillHub, openSkillDetail, saveUserSkillNames, selectManageUser, updateSkill, uploadMySkill } from './skill'
+import { fetchCatalogSkills, fetchCommonSkills, fetchEmployees, fetchSkillCategories, fetchUserProfile, fetchUserSkills, saveUserSkills, uploadSkillZip } from './remote'
+import { closeSkillDetail, downloadSkill, fetchInstalledSkills, fetchSkillTab, loadSkillHub, openSkillDetail, saveUserSkillNames, selectManageUser, selectSkillCategory, updateSkill, uploadMySkill } from './skill'
 
 vi.mock('dsh-tauri/client', async importOriginal => ({
   ...await importOriginal<typeof import('dsh-tauri/client')>(),
@@ -15,6 +15,7 @@ vi.mock('dsh-tauri/client', async importOriginal => ({
 
 vi.mock('./remote', () => ({
   fetchCommonSkills: vi.fn(),
+  fetchSkillCategories: vi.fn(),
   fetchCatalogSkills: vi.fn(),
   fetchUserSkills: vi.fn(),
   fetchUserProfile: vi.fn(),
@@ -74,6 +75,7 @@ const EMPLOYEES: EmployeeDeptVO[] = [
   { userId: 'E10001', employeeName: '张三', departmentName: '技术部' },
   { userId: 'E10002', employeeName: '李四', departmentName: null },
 ]
+const CATEGORIES = ['全部', '研发提效', '办公协同']
 
 beforeEach(() => {
   store.skill.setTab('enterprise')
@@ -96,6 +98,8 @@ beforeEach(() => {
   store.skill.dismissFeedback()
   vi.mocked(fetchAuth).mockReset()
   vi.mocked(fetchCommonSkills).mockReset()
+  vi.mocked(fetchSkillCategories).mockReset()
+  vi.mocked(fetchSkillCategories).mockResolvedValue(CATEGORIES)
   vi.mocked(fetchCatalogSkills).mockReset()
   vi.mocked(fetchUserSkills).mockReset()
   vi.mocked(fetchUserProfile).mockReset()
@@ -126,12 +130,13 @@ describe('登录态编排', () => {
 
     expect(vi.mocked(fetchAuth)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(fetchCommonSkills)).not.toHaveBeenCalled()
+    expect(fetchSkillCategories).not.toHaveBeenCalled()
     expect(getInstalledSkills).not.toHaveBeenCalled()
     expect(store.skill.employee).toBeNull()
     expect(store.skill.authChecked).toBe(true)
   })
 
-  it('企业页只拉取公用技能与本地安装态', async () => {
+  it('企业页拉取公用技能、分类和本地安装态', async () => {
     store.skill.startAuth()
     vi.mocked(fetchAuth).mockImplementation(async () => {
       store.skill.setEmployee({ employeeNumber: 'E10001', employeeName: '张三' })
@@ -144,6 +149,9 @@ describe('登录态编排', () => {
 
     expect(vi.mocked(fetchAuth)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(fetchCommonSkills)).toHaveBeenCalledTimes(1)
+    expect(fetchSkillCategories).toHaveBeenCalledExactlyOnceWith()
+    expect(fetchCommonSkills).toHaveBeenCalledExactlyOnceWith('全部')
+    expect(store.skill.categories).toEqual(CATEGORIES)
     expect(store.skill.common).toHaveLength(1)
     expect(store.skill.loadedTabs).toEqual(['enterprise'])
     expect(getInstalledSkills).toHaveBeenCalledExactlyOnceWith({ timeout: 6_500 })
@@ -152,6 +160,22 @@ describe('登录态编排', () => {
     expect(fetchUserSkills).not.toHaveBeenCalled()
     expect(fetchUserProfile).not.toHaveBeenCalled()
     expect(fetchEmployees).not.toHaveBeenCalled()
+  })
+
+  it('分类请求失败时保留错误，重试后按第一个分类加载', async () => {
+    vi.mocked(fetchSkillCategories).mockRejectedValueOnce(new Error('categories unavailable'))
+    vi.mocked(fetchCommonSkills).mockResolvedValue(page(['a']))
+
+    await loadSkillHub()
+
+    expect(fetchCommonSkills).not.toHaveBeenCalled()
+    expect(store.skill.error).toBe('categories unavailable')
+
+    await loadSkillHub()
+
+    expect(store.skill.loadedTabs).toEqual(['enterprise'])
+    expect(store.skill.common.map(item => item.name)).toEqual(['a'])
+    expect(store.skill.error).toBe('')
   })
 
   it('已登录时重新装配不再探测登录态', async () => {
@@ -163,6 +187,17 @@ describe('登录态编排', () => {
     expect(vi.mocked(fetchAuth)).not.toHaveBeenCalled()
     expect(store.skill.common.map(item => item.name)).toEqual(['a'])
     expect(store.skill.loadedTabs).toEqual(['enterprise'])
+  })
+
+  it('分类接口没有返回「全部」时直接选中返回的第一项', async () => {
+    vi.mocked(fetchSkillCategories).mockResolvedValue(['办公协同', '研发提效'])
+    vi.mocked(fetchCommonSkills).mockResolvedValue(page(['a']))
+
+    await loadSkillHub()
+
+    expect(store.skill.categories).toEqual(['办公协同', '研发提效'])
+    expect(store.skill.category).toBe('办公协同')
+    expect(fetchCommonSkills).toHaveBeenCalledExactlyOnceWith('办公协同')
   })
 
   it('已登录的本地技能页只检查登录态，不请求企业技能接口', async () => {
@@ -177,6 +212,7 @@ describe('登录态编排', () => {
 
     expect(fetchAuth).toHaveBeenCalledOnce()
     expect(fetchCommonSkills).not.toHaveBeenCalled()
+    expect(fetchSkillCategories).not.toHaveBeenCalled()
     expect(fetchCatalogSkills).not.toHaveBeenCalled()
     expect(fetchUserSkills).not.toHaveBeenCalled()
     expect(getInstalledSkills).not.toHaveBeenCalled()
@@ -184,18 +220,40 @@ describe('登录态编排', () => {
 })
 
 describe('切换页签强制刷新', () => {
-  it('重复装配同一页签也强制重拉，反映后台增删', async () => {
+  it('刷新企业页时重拉分类，保留仍可用的选中项', async () => {
+    vi.mocked(fetchSkillCategories)
+      .mockResolvedValueOnce(['全部', '研发提效'])
+      .mockResolvedValueOnce(['办公协同', '研发提效', '全部'])
     vi.mocked(fetchCommonSkills)
       .mockResolvedValueOnce(page(['a']))
+      .mockResolvedValueOnce(page(['picked']))
       .mockResolvedValueOnce(page(['b']))
 
     await loadSkillHub()
     expect(store.skill.common.map(item => item.name)).toEqual(['a'])
+    await selectSkillCategory('研发提效')
 
     await loadSkillHub()
 
-    expect(fetchCommonSkills).toHaveBeenCalledTimes(2)
+    expect(fetchSkillCategories).toHaveBeenCalledTimes(2)
+    expect(store.skill.categories).toEqual(['办公协同', '研发提效', '全部'])
+    expect(store.skill.category).toBe('研发提效')
+    expect(fetchCommonSkills).toHaveBeenNthCalledWith(3, '研发提效')
     expect(store.skill.common.map(item => item.name)).toEqual(['b'])
+  })
+
+  it('刷新时选中分类被移除会改用后端返回的第一项', async () => {
+    vi.mocked(fetchSkillCategories)
+      .mockResolvedValueOnce(['全部', '研发提效'])
+      .mockResolvedValueOnce(['办公协同'])
+    vi.mocked(fetchCommonSkills).mockResolvedValue(page(['a']))
+
+    await loadSkillHub()
+    await selectSkillCategory('研发提效')
+    await loadSkillHub()
+
+    expect(store.skill.category).toBe('办公协同')
+    expect(fetchCommonSkills).toHaveBeenNthCalledWith(3, '办公协同')
   })
 
   it('切走再切回企业页签时强制重拉最新数据', async () => {
@@ -209,6 +267,7 @@ describe('切换页签强制刷新', () => {
     store.skill.setTab('enterprise')
     await loadSkillHub()
 
+    expect(fetchSkillCategories).toHaveBeenCalledTimes(2)
     expect(fetchCommonSkills).toHaveBeenCalledTimes(2)
     expect(store.skill.common.map(item => item.name)).toEqual(['new'])
   })
@@ -262,10 +321,10 @@ describe('按页签拉取技能数据', () => {
     await fetchSkillTab('E10001', 'enterprise')
     await fetchSkillTab('E10001', 'enterprise')
 
-    expect(fetchCommonSkills).toHaveBeenCalledExactlyOnceWith()
+    expect(fetchCommonSkills).toHaveBeenCalledExactlyOnceWith('全部')
     expect(store.skill.common.map(item => item.name)).toEqual(['a'])
 
-    await fetchSkillTab('E10001', 'enterprise', true)
+    await fetchSkillTab('E10001', 'enterprise', 'refresh')
 
     expect(fetchCommonSkills).toHaveBeenCalledTimes(2)
     expect(store.skill.common.map(item => item.name)).toEqual(['b'])
@@ -287,12 +346,39 @@ describe('按页签拉取技能数据', () => {
     }))
 
     const task = fetchSkillTab('E10001', 'enterprise')
+    await vi.waitFor(() => expect(fetchCommonSkills).toHaveBeenCalledOnce())
     store.skill.setEmployee(null)
     resolveCommon(page(['late']))
     await task
 
     expect(store.skill.common).toEqual([])
     expect(store.skill.error).toBe('')
+  })
+})
+
+describe('切换技能分类', () => {
+  it('快速切换时只显示最后选中的分类结果', async () => {
+    const slow = Promise.withResolvers<SkillPage>()
+    vi.mocked(fetchCommonSkills)
+      .mockResolvedValueOnce(page(['all']))
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce(page(['office']))
+
+    await loadSkillHub()
+    const oldRequest = selectSkillCategory('研发提效')
+    expect(store.skill.common).toEqual([])
+    expect(store.skill.commonLoading).toBe(true)
+
+    await selectSkillCategory('办公协同')
+    slow.resolve(page(['development']))
+    await oldRequest
+
+    expect(fetchCommonSkills).toHaveBeenNthCalledWith(2, '研发提效')
+    expect(fetchCommonSkills).toHaveBeenNthCalledWith(3, '办公协同')
+    expect(fetchSkillCategories).toHaveBeenCalledOnce()
+    expect(store.skill.category).toBe('办公协同')
+    expect(store.skill.common.map(item => item.name)).toEqual(['office'])
+    expect(store.skill.commonLoading).toBe(false)
   })
 })
 
@@ -633,7 +719,7 @@ describe('技能版本更新', () => {
     await expect(updateSkill({ name: 'demo', latestVersion: '1.1.0', installedVersion: '1.0.0' }))
       .resolves
       .toEqual({ ok: false, error: 'SKILL_REMOTE_VERSION_CHANGED: latest version changed' })
-    expect(fetchCommonSkills).toHaveBeenCalledExactlyOnceWith()
+    expect(fetchCommonSkills).toHaveBeenCalledExactlyOnceWith('全部')
     expect(fetchUserSkills).not.toHaveBeenCalled()
     expect(store.skill.common[0].labels.latest).toBe('1.2.0')
     expect(store.skill.installedVersions).toEqual({ demo: '1.0.0' })
@@ -803,7 +889,7 @@ describe('本地安装状态同步', () => {
 })
 
 describe('只读技能详情', () => {
-  const SUMMARY = page(['demo']).items[0]
+  const SUMMARY = { ...page(['demo']).items[0], logoUrl: 'https://cdn.example.test/demo.png' }
   const LOCAL_ROW = {
     name: 'demo',
     description: '本地描述',
@@ -822,12 +908,13 @@ describe('只读技能详情', () => {
     vi.mocked(getSkills).mockResolvedValue({ skills: [LOCAL_ROW] })
 
     openSkillDetail(SUMMARY)
-    expect(store.skill.detail).toMatchObject({ name: 'demo', local: false, contentLoading: true })
+    expect(store.skill.detail).toMatchObject({ name: 'demo', logoUrl: SUMMARY.logoUrl, local: false, contentLoading: true })
 
     await flushPromises()
     expect(store.skill.detail).toMatchObject({
       name: 'demo',
       description: 'demo description',
+      logoUrl: SUMMARY.logoUrl,
       whenToUse: '需要时',
       modelInvocable: true,
       userInvocable: false,
@@ -858,5 +945,25 @@ describe('只读技能详情', () => {
     await flushPromises()
 
     expect(store.skill.detail).toBeNull()
+  })
+
+  it('重开同名详情时旧请求不会覆盖新头像和正文', async () => {
+    const old = Promise.withResolvers<{ name: string, content: string }>()
+    const latest = Promise.withResolvers<{ name: string, content: string }>()
+    vi.mocked(getSkill).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise)
+    vi.mocked(getSkills).mockResolvedValue({ skills: [LOCAL_ROW] })
+
+    openSkillDetail(SUMMARY)
+    closeSkillDetail()
+    openSkillDetail({ ...SUMMARY, logoUrl: 'https://cdn.example.test/latest.png' })
+    old.resolve({ name: 'demo', content: '# Old' })
+    latest.resolve({ name: 'demo', content: '# Latest' })
+
+    await vi.waitFor(() => expect(store.skill.detail).toMatchObject({
+      name: 'demo',
+      logoUrl: 'https://cdn.example.test/latest.png',
+      content: '# Latest',
+      contentLoading: false,
+    }))
   })
 })

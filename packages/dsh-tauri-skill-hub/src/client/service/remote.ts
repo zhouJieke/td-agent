@@ -23,6 +23,7 @@ interface Envelope<T> {
 interface SkillPageQuery {
   pageNo: number
   pageSize: number
+  category?: string
 }
 
 let authApiBasePromise: Promise<string> | null = null
@@ -91,17 +92,19 @@ async function upload<T>(file: File): Promise<T> {
   return unwrapEnvelope(envelope)
 }
 
-function pageQuery({ pageNo, pageSize }: SkillPageQuery): string {
-  return `?pageNo=${pageNo}&pageSize=${pageSize}`
+function pageQuery({ pageNo, pageSize, category }: SkillPageQuery): string {
+  const paging = `?pageNo=${pageNo}&pageSize=${pageSize}`
+  return category === undefined ? paging : `${paging}&category=${encodeURIComponent(category)}`
 }
 
-async function fetchAllPages(path: '/employee-skills' | '/employee-skills/common'): Promise<SkillPage> {
-  const first = await call<SkillPage>('get', `${path}${pageQuery({ pageNo: 1, pageSize: PAGE_SIZE })}`)
+async function fetchAllPages(path: '/employee-skills' | '/employee-skills/common', category?: string): Promise<SkillPage> {
+  const query = { pageSize: PAGE_SIZE, category }
+  const first = await call<SkillPage>('get', `${path}${pageQuery({ ...query, pageNo: 1 })}`)
   const last = Math.max(1, first.pagesAvailable)
   if (last === 1)
     return first
   const rest = await Promise.all(
-    Array.from({ length: last - 1 }, (_, index) => call<SkillPage>('get', `${path}${pageQuery({ pageNo: index + 2, pageSize: PAGE_SIZE })}`)),
+    Array.from({ length: last - 1 }, (_, index) => call<SkillPage>('get', `${path}${pageQuery({ ...query, pageNo: index + 2 })}`)),
   )
   return {
     ...first,
@@ -112,8 +115,15 @@ async function fetchAllPages(path: '/employee-skills' | '/employee-skills/common
 }
 
 /** 接口 3：企业公用技能列表（分页拉全量）。 */
-export function fetchCommonSkills(): Promise<SkillPage> {
-  return fetchAllPages('/employee-skills/common')
+export function fetchCommonSkills(category: string): Promise<SkillPage> {
+  return fetchAllPages('/employee-skills/common', category)
+}
+
+export async function fetchSkillCategories(): Promise<readonly string[]> {
+  const categories = await call<unknown>('get', '/employee-skills/categories')
+  if (!Array.isArray(categories) || categories.some(category => typeof category !== 'string' || category.trim() === ''))
+    throw new Error('SKILL_CATEGORIES_INVALID')
+  return [...new Set<string>(categories)]
 }
 
 /** 接口 2：全量技能列表（分页拉全量），作为管理页的配置候选。 */

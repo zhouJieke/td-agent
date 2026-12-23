@@ -5,7 +5,7 @@ import { getInstalledSkills, getLocalSkill, getSkill, getSkills, postSkillsRefre
 import { store } from '../store'
 import { employeeLabel, findEmployee, installedSkillVersion, isNewerSkillVersion, isSkillVersion } from '../store/modules/skill.utils'
 import { fetchAuth } from './auth'
-import { fetchCatalogSkills, fetchCommonSkills, fetchEmployees, fetchUserProfile, fetchUserSkills, saveUserSkills, uploadSkillZip } from './remote'
+import { fetchCatalogSkills, fetchCommonSkills, fetchEmployees, fetchSkillCategories, fetchUserProfile, fetchUserSkills, saveUserSkills, uploadSkillZip } from './remote'
 
 const INSTALL_STATUSES: readonly SkillInstallStatus[] = ['ready', 'pending', 'shadowed', 'not-invocable', 'unavailable']
 
@@ -35,7 +35,7 @@ export async function loadSkillHub(): Promise<void> {
     return
   await Promise.all([
     fetchInstalledSkills(),
-    fetchSkillTab(employee.employeeNumber, store.skill.tab, true),
+    fetchSkillTab(employee.employeeNumber, store.skill.tab, 'refresh'),
   ])
 }
 
@@ -61,19 +61,33 @@ export async function fetchInstalledSkills(): Promise<void> {
 
 /**
  * Query：按页签拉取该页所需的最小接口集合。
- * 企业页只要公用技能，管理页才需要全量目录与员工列表。
  * 传输层错误落 `store.skill.error` 由面板内联渲染；员工与档案失败降级为空值不阻断。
  */
-export async function fetchSkillTab(userId: string, tab: SkillTab, force = false): Promise<void> {
-  if (!force && store.skill.loadedTabs.includes(tab))
+export async function fetchSkillTab(userId: string, tab: SkillTab, mode: 'initial' | 'refresh' | 'select-category' = 'initial'): Promise<void> {
+  if (mode === 'initial' && store.skill.loadedTabs.includes(tab))
     return
   const authRequestId = store.skill.authRequestId
+  const requestId = tab === 'enterprise' ? store.skill.startCommonLoad() : undefined
+
+  function isCurrent(): boolean {
+    return !isStale(authRequestId, userId) && (requestId === undefined || store.skill.commonRequestId === requestId)
+  }
+
   try {
     if (tab === 'enterprise') {
-      const common = await fetchCommonSkills()
-      if (isStale(authRequestId, userId))
-        return
-      store.skill.setCommon(common.items)
+      if (mode === 'refresh' || store.skill.category === null) {
+        const categories = await fetchSkillCategories()
+        if (!isCurrent())
+          return
+        store.skill.setCategories(categories)
+      }
+      const category = store.skill.category
+      if (category !== null) {
+        const common = await fetchCommonSkills(category)
+        if (!isCurrent())
+          return
+        store.skill.setCommon(common.items)
+      }
     }
     else if (tab === 'manage') {
       const [catalog, employees, mine, profile] = await Promise.all([
@@ -82,7 +96,7 @@ export async function fetchSkillTab(userId: string, tab: SkillTab, force = false
         fetchUserSkills(userId),
         fetchUserProfile(userId).catch(() => null),
       ])
-      if (isStale(authRequestId, userId))
+      if (!isCurrent())
         return
       store.skill.setCatalog(catalog.items)
       store.skill.setEmployees(employees)
@@ -98,10 +112,19 @@ export async function fetchSkillTab(userId: string, tab: SkillTab, force = false
     store.skill.markTabLoaded(tab)
   }
   catch (error) {
-    if (isStale(authRequestId, userId))
-      return
-    store.skill.setError(messageOf(error))
+    if (isCurrent())
+      store.skill.setError(messageOf(error))
   }
+  finally {
+    if (requestId !== undefined)
+      store.skill.finishCommonLoad(requestId)
+  }
+}
+
+export async function selectSkillCategory(category: string): Promise<void> {
+  const employee = store.skill.employee
+  if (employee !== null && store.skill.tab === 'enterprise' && store.skill.selectCategory(category))
+    await fetchSkillTab(employee.employeeNumber, 'enterprise', 'select-category')
 }
 
 function isStale(authRequestId: number, userId: string): boolean {
@@ -116,6 +139,7 @@ export function openSkillDetail(summary: SkillSummary): void {
   store.skill.setDetail({
     name: summary.name,
     description: summary.description ?? '',
+    logoUrl: summary.logoUrl,
     whenToUse: '',
     modelInvocable: false,
     userInvocable: false,
@@ -132,18 +156,21 @@ export function closeSkillDetail(): void {
 }
 
 async function loadSkillDetail(summary: SkillSummary): Promise<void> {
+  const detail = store.skill.detail
+  if (detail === null)
+    return
   try {
     const [contentResult, skillsResult] = await Promise.all([
       getSkill({ name: summary.name }),
       getSkills(),
     ])
-    if (!isDetailLoading(summary.name))
+    if (store.skill.detail !== detail)
       return
     if ('error' in contentResult)
       throw new Error(contentResult.error)
     const row = 'skills' in skillsResult ? skillsResult.skills.find(item => item.name === summary.name) : undefined
     store.skill.setDetail({
-      name: summary.name,
+      ...detail,
       description: summary.description ?? row?.description ?? '',
       whenToUse: row?.whenToUse ?? '',
       modelInvocable: row?.invocation.modelInvocable ?? false,
@@ -151,21 +178,12 @@ async function loadSkillDetail(summary: SkillSummary): Promise<void> {
       content: contentResult.content,
       local: true,
       contentLoading: false,
-      latestVersion: summary.labels.latest,
     })
   }
   catch {
-    if (!isDetailLoading(summary.name))
-      return
-    const current = store.skill.detail
-    if (current !== null)
-      store.skill.setDetail({ ...current, contentLoading: false })
+    if (store.skill.detail === detail)
+      store.skill.setDetail({ ...detail, contentLoading: false })
   }
-}
-
-function isDetailLoading(name: string): boolean {
-  const detail = store.skill.detail
-  return detail !== null && detail.name === name && detail.contentLoading
 }
 
 /** Query：切换管理页的配置对象，拉取该员工已配置的技能名单。 */
@@ -308,7 +326,7 @@ export async function updateSkill({ name, latestVersion, installedVersion }: {
     if (messageOf(error).split(':', 1)[0] === 'SKILL_REMOTE_VERSION_CHANGED') {
       const userId = store.skill.employee?.employeeNumber
       if (typeof userId === 'string' && userId.trim() !== '')
-        await fetchSkillTab(userId, store.skill.tab, true)
+        await fetchSkillTab(userId, store.skill.tab, 'refresh')
     }
     const result = fail(error)
     await fetchInstalledSkills()

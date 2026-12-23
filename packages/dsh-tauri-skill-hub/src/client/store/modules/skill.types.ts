@@ -39,6 +39,7 @@ export type SkillFeedback = SkillSavedFeedback | SkillUploadedFeedback | SkillDo
 export interface SkillDetailState {
   name: string
   description: string
+  logoUrl?: SkillSummary['logoUrl']
   whenToUse: string
   modelInvocable: boolean
   userInvocable: boolean
@@ -57,6 +58,10 @@ export interface SkillHubState {
   authRequestId: number
   /** 企业公用技能（`/api/employee-skills/common`）。 */
   common: readonly SkillSummary[]
+  categories: readonly string[]
+  category: string | null
+  commonLoading: boolean
+  commonRequestId: number
   /** 全量技能（`/api/employee-skills`），作为管理页的配置候选。 */
   catalog: readonly SkillSummary[]
   /** 当前用户已配置的技能详情（`/api/employee-skills/user/{工号}`）。 */

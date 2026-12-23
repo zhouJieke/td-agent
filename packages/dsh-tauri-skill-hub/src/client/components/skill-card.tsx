@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from 'react'
 import type { Translate } from '../locales/index.types'
 import type { SkillSummary } from '../types'
-import { Card, Tag } from 'dsh-tauri-ui/client'
+import { Card, Icon, Persons, Tag } from 'dsh-tauri-ui/client'
 import { parseBizTags } from '../store/modules/skill.utils'
 import { SkillIcon } from './skill-icon'
 
@@ -14,6 +14,7 @@ interface SkillCardProps {
 
 export function SkillCard({ t, skill, actions, onSelect }: SkillCardProps): ReactElement {
   const tags = parseBizTags(skill.bizTags)
+  const teamName = typeof skill.teamName === 'string' ? skill.teamName.trim() : ''
   const activate = (): void => onSelect?.(skill)
   const handleKeyDown = (event: KeyboardEvent<HTMLLIElement>): void => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -42,7 +43,7 @@ export function SkillCard({ t, skill, actions, onSelect }: SkillCardProps): Reac
       {...interaction}
     >
       <div className="flex items-start gap-[14px]">
-        <SkillIcon name={skill.name} />
+        <SkillIcon key={skill.logoUrl} name={skill.name} logoUrl={skill.logoUrl} />
         <Card.Content className="gap-[6px]">
           <Card.Title className="text-[15px] leading-[22px]" title={skill.name}>
             {skill.name}
@@ -53,13 +54,22 @@ export function SkillCard({ t, skill, actions, onSelect }: SkillCardProps): Reac
         </Card.Content>
         {actions === undefined ? null : <Card.End>{actions}</Card.End>}
       </div>
-      {tags.length === 0
-        ? null
-        : (
-            <div className="mt-auto flex flex-wrap items-center gap-[6px]">
-              {tags.map(tag => <Tag key={tag} tone="neutral">{tag}</Tag>)}
-            </div>
-          )}
+      <div className="mt-auto flex h-[20px] shrink-0 items-center gap-[12px]">
+        <div className="flex h-full min-w-0 flex-1 items-center gap-[6px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {tags.length === 0
+            ? <span className="text-tertiary text-[12px]">-</span>
+            : tags.map(tag => <Tag key={tag} tone="neutral" className="shrink-0">{tag}</Tag>)}
+        </div>
+        {teamName === ''
+          ? null
+          : (
+              <span className="flex min-w-0 max-w-[48%] shrink-0 items-center gap-[4px] text-tertiary text-[12px] leading-[16px]">
+                <Icon as={Persons} size={14} className="shrink-0" aria-hidden="true" />
+                <span className="sr-only">{t('skill.team')}</span>
+                <span className="min-w-0 truncate" title={teamName}>{teamName}</span>
+              </span>
+            )}
+      </div>
     </Card>
   )
 }

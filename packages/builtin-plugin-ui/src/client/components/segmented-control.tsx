@@ -35,12 +35,17 @@ const segmentedControl = tv({
         base: 'flex-1 min-w-0 gap-[36px] self-end overflow-x-auto pb-px mb-[-1px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         option: 'relative shrink-0 px-0 pt-0 pb-[9px] text-tertiary leading-[16px] font-medium after:absolute after:inset-x-0 after:bottom-[-1px] after:h-[2px] after:rounded-[2px] after:content-[\'\']',
       },
+      filter: {
+        base: 'flex w-full min-w-0 gap-[6px] overflow-x-auto px-[2px] py-[3px]',
+        option: 'min-h-[32px] shrink-0 rounded-[10px] px-[12px] text-secondary leading-[20px] font-medium hover:not-disabled:bg-hover hover:not-disabled:text-primary',
+      },
     },
     selected: { true: {}, false: {} },
   },
   compoundVariants: [
     { variant: 'segmented', selected: true, class: { option: 'bg-layer-1 text-primary font-medium shadow-[inset_0_0_0_0.5px_var(--dsw-alias-border-l3)] hover:not-disabled:bg-layer-1 hover:not-disabled:text-primary' } },
     { variant: 'underline', selected: true, class: { option: 'text-business after:bg-business' } },
+    { variant: 'filter', selected: true, class: { option: 'bg-module-platform text-business' } },
   ],
   defaultVariants: { variant: 'segmented' },
 })

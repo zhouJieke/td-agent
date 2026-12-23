@@ -11,6 +11,8 @@ export interface SkillSummary {
   namespaceId: string
   name: string
   description: string | null
+  logoUrl?: string | null
+  teamName?: string | null
   updateTime: number | null
   owner: string | null
   enable: boolean

@@ -20,22 +20,23 @@ export function SkillDetailModal({ t }: { t: Translate }): ReactElement {
       open={detail !== null}
       onClose={closeSkillDetail}
       title={t('viewSkill')}
-      className="w-[min(640px,100%)]! rounded-[28px]! p-0!"
+      backdropBlur
+      className="w-[min(520px,100%)]! max-h-[min(100%,76dvh)] gap-0! rounded-[20px]! p-0! [div[role=presentation]:has(>&)]:[--dsw-mask-blur:blur(8px)]"
     >
       {detail !== null && (
-        <div className="flex min-h-0 flex-col gap-[24px] p-[24px]" style={{ maxHeight: 'calc(100dvh - 48px)' }}>
-          <header className="flex shrink-0 items-start gap-[20px]">
-            <SkillIcon name={detail.name} />
-            <div className="flex h-[48px] min-w-0 flex-1 flex-col items-start justify-between">
-              <h2 className="m-0 max-w-full truncate text-primary text-[18px] leading-[20px] font-semibold" title={detail.name}>{detail.name}</h2>
+        <>
+          <header className="flex shrink-0 items-start gap-[12px] border-b border-border-l3 px-[20px] pt-[18px] pb-[14px]">
+            <SkillIcon key={detail.logoUrl} name={detail.name} logoUrl={detail.logoUrl} />
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-[4px]">
+              <h2 className="m-0 max-w-full truncate text-primary text-[17px] leading-[20px] font-semibold" title={detail.name}>{detail.name}</h2>
               <SkillInstallButton t={t} name={detail.name} latestVersion={detail.latestVersion} />
             </div>
-            <Action variant="round" icon={<Icon as={Xmark} size={20} />} aria-label={t('close')} title={t('close')} onClick={closeSkillDetail} />
+            <Action variant="round" className="shrink-0" icon={<Icon as={Xmark} size={16} />} aria-label={t('close')} title={t('close')} onClick={closeSkillDetail} />
           </header>
 
-          <div className="flex min-h-0 flex-col gap-[20px] overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-[14px] overflow-y-auto overscroll-contain p-[20px]">
             <section aria-label={t('skillDescription')}>
-              <p className="m-0 whitespace-pre-wrap break-words text-primary text-[15px] leading-[24px]">{detail.description}</p>
+              <p className="m-0 whitespace-pre-wrap break-words text-primary text-[13px] leading-[21px]">{detail.description}</p>
             </section>
             <SkillDownloadHints t={t} name={detail.name} latestVersion={detail.latestVersion} />
             {detail.local
@@ -56,7 +57,7 @@ export function SkillDetailModal({ t }: { t: Translate }): ReactElement {
                 : <Text tone="tertiary" size="sm">{t('skill.detailNoLocal')}</Text>}
             {detail.contentLoading && <Text tone="tertiary" size="sm">{t('loading')}</Text>}
             {detail.local && (
-              <div className="flex flex-col gap-[12px] text-secondary text-[12px] leading-[18px]">
+              <div className="flex flex-col gap-[8px] text-secondary text-[12px] leading-[18px]">
                 <div className="flex items-center gap-[6px] flex-wrap">
                   <span>{t('skillContent')}</span>
                   <span className="flex-1" />
@@ -76,7 +77,7 @@ export function SkillDetailModal({ t }: { t: Translate }): ReactElement {
               </div>
             )}
           </div>
-        </div>
+        </>
       )}
     </Modal>
   )
