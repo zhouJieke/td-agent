@@ -1,0 +1,45 @@
+name: Publish Windows 1.0.3 Package
+
+on:
+  push:
+    branches:
+      - codex/publish-windows-1.0.3-20261223
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download successful Windows build
+        run: gh run download 51294503540 --name release-windows-x64 --dir dist
+      - name: Verify installer and generate checksum
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          files = list(Path('dist').glob('*.exe'))
+          assert len(files) == 1, files
+          installer = files[0]
+          with installer.open('rb') as stream:
+              assert stream.read(2) == b'MZ', 'Invalid Windows installer'
+          assert installer.stat().st_size > 100_000_000, 'Unexpected installer size'
+          print(installer.name, installer.stat().st_size)
+          PYTHON
+          (cd dist && sha256sum *.exe > SHA256SUMS.txt)
+      - name: Publish downloadable package
+        run: |
+          cat > notes.md <<'NOTES'
+          Windows x64 Electron 安装包，版本 1.0.3。
+
+          构建来源：e07f2107fbe4defed113cd3921bfcfe75de4fc60。
+          GitHub Actions 构建：https://github.com/zhouJieke/td-agent/actions/runs/51294503540
+
+          附件包含安装程序与 SHA256 校验文件。未进行 Windows 实机安装验证。
+          NOTES
+          gh release create windows-v1.0.3-20261223 dist/*.exe dist/SHA256SUMS.txt --target e07f2107fbe4defed113cd3921bfcfe75de4fc60 --title '问小达 1.0.3 Windows x64' --notes-file notes.md --prerelease --latest=false
