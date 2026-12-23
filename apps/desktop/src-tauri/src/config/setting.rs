@@ -289,7 +289,10 @@ fn normalize_setting(setting: &mut Setting) {
                 if url.is_empty()
                     || url == "http://192.168.0.225:8099"
                     || (url == PRODUCTION_API_BASE_URL
-                        && setting.backend_environment.as_deref() != Some("production")) =>
+                        && setting.backend_environment.as_deref() != Some("production"))
+                    || (!cfg!(debug_assertions)
+                        && url == TEST_API_BASE_URL
+                        && setting.backend_environment.as_deref() != Some("test")) =>
             {
                 default_model_backend_url()
             }
