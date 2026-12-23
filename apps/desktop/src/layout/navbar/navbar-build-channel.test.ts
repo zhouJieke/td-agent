@@ -2,16 +2,16 @@
 import type { i18n as I18n } from 'i18next'
 import { OverlaysProvider } from '@overlastic/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { getIdentifier } from '../apps/desktop/node_modules/@tauri-apps/api/app'
-import { clearMocks, mockIPC, mockWindows } from '../apps/desktop/node_modules/@tauri-apps/api/mocks'
+import { getIdentifier } from '@tauri-apps/api/app'
+import { clearMocks, mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import { createElement } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '@/config/query-keys'
 import enUS from '@/i18n/locales/en-US.json'
 import zhCN from '@/i18n/locales/zh-CN.json'
-import { queryKeys } from '@/config/query-keys'
 import { Navbar } from '@/layout/navbar/navbar'
 import { desktopUpdater } from '@/store/modules/desktop-updater'
 
@@ -37,7 +37,6 @@ vi.mock('@/ui/dialog/update', () => ({
   },
 }))
 
-const NIGHTLY_RELEASE_URL = 'https://github.com/dsh-tauri/deepseek-harness-desktop/releases/tag/nightly'
 const UPDATE_INFO = {
   version: '0.23.0',
   currentVersion: '0.22.4',
@@ -133,24 +132,11 @@ describe('navbar build channel', () => {
     expect(screen.queryByTestId('navbar-test-update-dialog')).toBeNull()
   })
 
-  it('opens the update flow from the stable Help menu', async () => {
-    checkDesktopUpdate.mockResolvedValue(UPDATE_INFO)
+  it.each(['dsh-tauri', 'dsh-tauri-nightly'])('omits the Help menu on %s', async (identifier) => {
+    getAppIdentifier.mockResolvedValue(identifier)
     await client.prefetchQuery({ queryKey: queryKeys.appIdentifier, queryFn: getIdentifier })
     renderNavbar()
-    fireEvent.click(screen.getByTestId('dsh-navbar-menu-help'))
-    fireEvent.click(await screen.findByTestId('dsh-navbar-item-check-update'))
-    expect(await screen.findByTestId('navbar-test-update-dialog')).not.toBeNull()
-  })
-
-  it('routes manual update checks of nightly builds to the nightly release page', async () => {
-    getAppIdentifier.mockResolvedValue('dsh-tauri-nightly')
-    await client.prefetchQuery({ queryKey: queryKeys.appIdentifier, queryFn: getIdentifier })
-    renderNavbar()
-    fireEvent.click(screen.getByTestId('dsh-navbar-menu-help'))
-    fireEvent.click(await screen.findByTestId('dsh-navbar-item-check-update'))
-    await waitFor(() => expect(openExternalUrl).toHaveBeenCalledWith(expect.objectContaining({ url: NIGHTLY_RELEASE_URL })))
-    expect(checkDesktopUpdate).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('navbar-test-update-dialog')).toBeNull()
+    expect(screen.queryByTestId('dsh-navbar-menu-help')).toBeNull()
   })
 
   it('shows and opens an available update after the store changes', async () => {

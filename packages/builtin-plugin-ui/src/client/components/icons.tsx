@@ -1,6 +1,7 @@
 export { default as Alarm } from '@gravity-ui/icons/Alarm'
 export { default as Archive } from '@gravity-ui/icons/Archive'
 export { default as ArrowDown } from '@gravity-ui/icons/ArrowDown'
+export { default as ArrowDownToLine } from '@gravity-ui/icons/ArrowDownToLine'
 export { default as ArrowLeft } from '@gravity-ui/icons/ArrowLeft'
 export { default as ArrowRight } from '@gravity-ui/icons/ArrowRight'
 export { default as ArrowRightFromSquare } from '@gravity-ui/icons/ArrowRightFromSquare'

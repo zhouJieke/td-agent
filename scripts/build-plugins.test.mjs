@@ -34,6 +34,45 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true })
 })
 
+it.each(['pngjs', 'pixelmatch/node_modules/pngjs'])('preserves the Node entry and browser bundle when pngjs is deployed at %s', (location) => {
+  const { root, dir, names } = fixture('pixelmatch', 'module.exports = require("pngjs")')
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'pixelmatch', main: 'index.js', dependencies: { pngjs: '*' } }))
+  const png = join(root, location)
+  mkdirSync(join(png, 'lib'), { recursive: true })
+  writeFileSync(join(png, 'package.json'), JSON.stringify({ name: 'pngjs', main: 'lib/png.js', browser: 'browser.js' }))
+  writeFileSync(join(png, 'lib/png.js'), 'module.exports = { PNG: "node" }')
+  writeFileSync(join(png, 'browser.js'), 'require("./browser-only-shim")')
+  pruneDeployment(root, names)
+  expect(readFileSync(join(png, 'lib/png.js'), 'utf8')).toBe('module.exports = { PNG: "node" }')
+  expect(readFileSync(join(png, 'browser.js'), 'utf8')).toBe('require("./browser-only-shim")')
+})
+
+it.each([
+  ['any-base', 'dist/any-base.js'],
+  ['pako', 'dist/pako.js'],
+  ['pako', 'dist/pako_deflate.js'],
+  ['pako', 'dist/pako_inflate.js'],
+])('preserves the Node entry beside the standalone %s bundle %s', (name, bundle) => {
+  const { root, dir, names } = fixture(name, 'module.exports = "node"')
+  mkdirSync(dirname(join(dir, bundle)), { recursive: true })
+  writeFileSync(join(dir, bundle), 'require("./bundled-internal-module")')
+  pruneDeployment(root, names)
+  expect(readFileSync(join(dir, 'index.js'), 'utf8')).toBe('module.exports = "node"')
+  expect(readFileSync(join(dir, bundle), 'utf8')).toBe('require("./bundled-internal-module")')
+})
+
+it.each(['pngjs', 'pako', 'any-base'])('rejects missing Node dependencies beside a nested %s browser bundle', (name) => {
+  const { root, dir, names } = fixture('pixelmatch', 'module.exports = require("pngjs")')
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'pixelmatch', main: 'index.js', dependencies: { [name]: '*' } }))
+  writeFileSync(join(dir, 'index.js'), `module.exports = require("${name}")`)
+  const png = join(dir, 'node_modules', name)
+  mkdirSync(join(png, 'lib'), { recursive: true })
+  writeFileSync(join(png, 'package.json'), JSON.stringify({ name, main: 'lib/png.js' }))
+  writeFileSync(join(png, 'lib/png.js'), 'require("./missing-node-module")')
+  writeFileSync(join(png, 'browser.js'), 'require("./browser-only-shim")')
+  expect(() => pruneDeployment(root, names)).toThrow('lib/png.js -> ./missing-node-module')
+})
+
 it('preserves the oxide entry when its unpublished optional WASI fallback is absent', () => {
   const { root, dir, names } = fixture()
   writeFileSync(join(dir, 'README.md'), 'development documentation')

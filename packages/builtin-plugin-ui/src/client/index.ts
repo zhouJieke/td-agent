@@ -9,6 +9,7 @@ import { registerContextMenu } from './register/context-menu'
 import { registerMenuIcons } from './register/context-menu.icons'
 import { registerContinueNotice } from './register/continue-notice'
 import { registerDesktopSettings } from './register/desktop-settings'
+import { registerDesktopUpdate } from './register/desktop-update'
 import { heroWorkspaceFeature } from './register/hero-workspace'
 import { registerMessageFeedback } from './register/message-feedback'
 import { sidebarNewSessionFeature, ungroupedNewSessionFeature } from './register/new-session'
@@ -53,4 +54,5 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(composerResumeFeature, COMPOSER_RESUME_EFFECT)
   ctx.effect(registerContinueNotice, CONTINUE_NOTICE_EFFECT)
   ctx.effect(registerDesktopSettings, `${PLUGIN_ID}: desktop settings`)
+  ctx.effect(registerDesktopUpdate, `${PLUGIN_ID}: desktop update`)
 }

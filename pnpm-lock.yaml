@@ -224,9 +224,15 @@ catalogs:
     '@xmanrui/dsh-im':
       specifier: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz
       version: 6.0.0
+    dsh-boot-splash:
+      specifier: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-boot-splash-1.0.0.tgz
+      version: 1.0.0
     dsh-inner-browser-use:
       specifier: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-inner-browser-use-0.47.98.tgz
       version: 0.47.98
+    dsh-skill-usage-ranking:
+      specifier: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-skill-usage-ranking-1.0.0.tgz
+      version: 1.0.0
   release:
     bumpp:
       specifier: 12.2.1
@@ -822,10 +828,16 @@ importers:
         version: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/max-null-dsh-chinese-thinking-0.3.1.tgz(70ddabf3e19059a29637939f550fc958)
       '@xmanrui/dsh-im':
         specifier: catalog:plugins
-        version: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz(@types/node@22.20.5)
+        version: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz(@types/node@22.20.5)(debug@4.4.3)
+      dsh-boot-splash:
+        specifier: catalog:plugins
+        version: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-boot-splash-1.0.0.tgz
       dsh-inner-browser-use:
         specifier: catalog:plugins
         version: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-inner-browser-use-0.47.98.tgz
+      dsh-skill-usage-ranking:
+        specifier: catalog:plugins
+        version: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-skill-usage-ranking-1.0.0.tgz
       dsh-taiwind:
         specifier: 'catalog:'
         version: 0.4.1
@@ -5147,6 +5159,11 @@ packages:
     resolution: {integrity: sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==}
     engines: {node: '>=12'}
 
+  dsh-boot-splash@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-boot-splash-1.0.0.tgz:
+    resolution: {integrity: sha512-6jd8WSgRcgOTqlo04qSewto/VRocDl7Hz4DobCiGLKG9Weh5/SM3+BSsCfC5zve3sZvbJesRkqIehAEDFhfwBg==, tarball: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-boot-splash-1.0.0.tgz}
+    version: 1.0.0
+    engines: {dsh: ^0.3.0-rc.2}
+
   dsh-h3@0.3.0:
     resolution: {integrity: sha512-TebEeSBGv85cx+kJnq5siybliDA8vDa9YYXqDpXMIeQaF6i/Iza9FyZILeScdTUU7d8Y+uG0sSmJU1+H/AOXrA==}
     engines: {dsh: '>=0.3.0-alpha.1 <0.4.0'}
@@ -5165,6 +5182,11 @@ packages:
     resolution: {integrity: sha512-Zaa4JCzq69UL4jFm+py1QgNp0Rw/NDP9ukvVXADbfzPpmFxAGubEwVaMOW0SkWLB/vhAG1sfVrLDq5Vkkte6CA==, tarball: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-inner-browser-use-0.47.98.tgz}
     version: 0.47.98
     engines: {dsh: '>=0.2.0', node: '>=20'}
+
+  dsh-skill-usage-ranking@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-skill-usage-ranking-1.0.0.tgz:
+    resolution: {integrity: sha512-QCtWl/ZERG6+8txhgI7zaqR6jg5T2Kqzjqg69TTo36rD7HSJOLOh7IJLrlI0MiBcqFMXdpP10ln5MhH29fFCuQ==, tarball: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-skill-usage-ranking-1.0.0.tgz}
+    version: 1.0.0
+    engines: {dsh: '>=0.3.0-rc.2 <0.4.0'}
 
   dsh-taiwind@0.4.1:
     resolution: {integrity: sha512-CgKnUY2SWPQltOYxdunOaIPERx8362NOqMdRVhQoGEpFS9dHYVGseuZxDCVXpbdHNxQk0ddflYDfBcal12gzjA==}
@@ -11351,7 +11373,7 @@ snapshots:
 
   '@vue/shared@3.5.44': {}
 
-  '@wecom/aibot-node-sdk@1.0.7':
+  '@wecom/aibot-node-sdk@1.0.7(debug@4.4.3)':
     dependencies:
       axios: 1.22.0(debug@4.4.3)
       eventemitter3: 5.0.4
@@ -11362,12 +11384,12 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@xmanrui/dsh-im@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz(@types/node@22.20.5)':
+  '@xmanrui/dsh-im@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz(@types/node@22.20.5)(debug@4.4.3)':
     dependencies:
       '@matrix-org/olm': 3.2.15
       '@tencent-connect/qqbot-connector': 1.2.0
       '@tencent-connect/qqbot-nodejs': 1.0.4
-      '@wecom/aibot-node-sdk': 1.0.7
+      '@wecom/aibot-node-sdk': 1.0.7(debug@4.4.3)
       dingtalk-stream: 2.1.4
       imapflow: 2.15.0
       mailparser: 3.15.5
@@ -11916,6 +11938,8 @@ snapshots:
 
   dotenv@17.4.2: {}
 
+  dsh-boot-splash@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-boot-splash-1.0.0.tgz: {}
+
   dsh-h3@0.3.0(patch_hash=fb603a9166c365bfba7e296110c01d40b1364eab7d98a50e0bc4179f43b18b2a)(@deepseek-ai/cordis@4.1.0)(@deepseek-ai/dsh-host-webserver@0.3.0-alpha.1(@deepseek-ai/cordis@4.1.0))(@genapi/shared@4.1.4)(typescript@5.8.3):
     dependencies:
       '@deepseek-ai/cordis': 4.1.0(@deepseek-ai/cordis-plugin-include@1.1.0)(@deepseek-ai/cordis-plugin-loader@1.1.0)
@@ -11929,6 +11953,8 @@ snapshots:
       - ocache
 
   dsh-inner-browser-use@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-inner-browser-use-0.47.98.tgz: {}
+
+  dsh-skill-usage-ranking@https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-skill-usage-ranking-1.0.0.tgz: {}
 
   dsh-taiwind@0.4.1:
     dependencies:

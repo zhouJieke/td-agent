@@ -1,8 +1,10 @@
+import type { DesktopUpdateStatus } from '../../../../packages/builtin-plugin-tauri/src/shared/desktop-update'
 import type { DshPlugin } from '@/types'
 import { useOverlay } from '@overlastic/react'
-import { useEventListener, useIntervalFn, useMount, useWatch } from '@reause/core'
+import { useEventListener, useIntervalFn, useMount, useUnmount, useWatch } from '@reause/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
+import { emitTo, listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,12 +18,12 @@ import { useWakelockRelease } from '@/hooks/use-wakelock-release'
 import { useFrameChrome } from '@/hooks/use-window-chrome'
 import { DesktopUpdateDialog } from '@/ui/dialog/update'
 import { toast } from '@/utils/toast'
+import { isHostedDocument, isHostedServiceDocument } from '@/utils/window-presentation'
+import { DESKTOP_UPDATE_OPEN_EVENT, DESKTOP_UPDATE_READY_EVENT, DESKTOP_UPDATE_STATE_EVENT } from '../../../../packages/builtin-plugin-tauri/src/shared/constants'
 import { store } from '../store'
 import { Recovery } from '../ui/plugin/recovery'
 import { Shell } from './shell'
 import '../i18n'
-
-const DESKTOP_UPDATE_POLL_INTERVAL = 10 * 60_000
 
 /** 核心更新复查间隔：只在启动时查一次，长期运行的窗口会一直错过上游新发布 */
 const CORE_UPDATE_POLL_INTERVAL = 30 * 60_000
@@ -42,8 +44,10 @@ export function App() {
   const { status } = useStore(store.harness)
   const { hydrated: settingReady, auto_update: autoUpdate } = useStore(store.setting)
   const { updateInfo, updating } = useStore(store.harnessUpdater)
-  const { updateInfo: desktopUpdate, downloadError, downloading } = useStore(store.desktopUpdater)
+  const { updateInfo: desktopUpdate, downloadError, downloading, downloadProgress } = useStore(store.desktopUpdater)
   const openDesktopUpdate = useOverlay(DesktopUpdateDialog)
+  const startupUpdateCheckedRef = useRef(false)
+  const updateBridgeRef = useRef<{ disposed: boolean, unlisten?: () => void }>({ disposed: false })
 
   useWakelockRelease()
   useRestartSettlement()
@@ -80,14 +84,54 @@ export function App() {
     store.harness.startup()
   })
 
-  const autoCheckUpdate = settingReady && autoUpdate
-  function checkDesktopUpdate() {
-    if (getCurrentWindow().label !== 'main' || !store.setting.hydrated || !store.setting.auto_update || store.desktopUpdater.downloading)
+  useWatch([settingReady], () => {
+    if (!settingReady || startupUpdateCheckedRef.current || getCurrentWindow().label !== 'main')
       return
-    void store.desktopUpdater.check().catch(() => {})
+    if (isHostedDocument() && !isHostedServiceDocument())
+      return
+    startupUpdateCheckedRef.current = true
+    void store.desktopUpdater.check().catch(error => console.warn('[DesktopUpdater] startup update check failed:', error))
+  }, { immediate: true })
+
+  function publishDesktopUpdate() {
+    const updater = store.desktopUpdater
+    const info = updater.updateInfo
+    let payload: DesktopUpdateStatus | null = null
+    if (info) {
+      payload = {
+        version: info.version,
+        downloaded: info.downloaded,
+        downloading: updater.downloading,
+        progress: updater.downloadProgress,
+      }
+    }
+    void emitTo({ kind: 'Window', label: getCurrentWindow().label }, DESKTOP_UPDATE_STATE_EVENT, payload)
+      .catch(error => console.warn('[DesktopUpdater] failed to publish update state:', error))
   }
-  useWatch([autoCheckUpdate], checkDesktopUpdate, { immediate: true })
-  useIntervalFn(checkDesktopUpdate, DESKTOP_UPDATE_POLL_INTERVAL)
+
+  useMount(() => {
+    const bridge: typeof updateBridgeRef.current = { disposed: false }
+    updateBridgeRef.current = bridge
+    void listen(DESKTOP_UPDATE_READY_EVENT, publishDesktopUpdate, { target: { kind: 'Window', label: getCurrentWindow().label } })
+      .then((off) => {
+        if (bridge.disposed) {
+          off()
+          return
+        }
+        bridge.unlisten = off
+        publishDesktopUpdate()
+      })
+      .catch(error => console.warn('[DesktopUpdater] failed to listen for update readiness:', error))
+  })
+  useUnmount(() => {
+    updateBridgeRef.current.disposed = true
+    updateBridgeRef.current.unlisten?.()
+  })
+  useWatch([desktopUpdate?.version, desktopUpdate?.downloaded, downloading, downloadProgress], publishDesktopUpdate)
+  useListen(DESKTOP_UPDATE_OPEN_EVENT, () => {
+    if (store.desktopUpdater.updateInfo)
+      void openDesktopUpdate().catch(() => {})
+  })
 
   useWatch([desktopUpdate?.version, desktopUpdate?.downloaded, downloadError, downloading, autoUpdate, status], () => {
     if (getCurrentWindow().label !== 'main' || status !== 'ready')

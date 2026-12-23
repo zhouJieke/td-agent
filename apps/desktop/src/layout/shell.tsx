@@ -1,5 +1,4 @@
 import type { DshShortcutRow, DshViewCommand } from '@/hooks/use-dsh-shortcuts'
-import type { ConfigTab } from '@/ui/dialog/config'
 import { useOverlay } from '@overlastic/react'
 import { deepEqual, useEventListener, useMount, useWatch } from '@reause/core'
 import { invoke } from '@tauri-apps/api/core'
@@ -173,8 +172,8 @@ export function Shell() {
     void getCurrentWindow().close()
   })
 
-  function openConfig(tab?: ConfigTab) {
-    void openConfigDialog({ tab }).catch(() => {})
+  function openConfig() {
+    void openConfigDialog().catch(() => {})
   }
 
   function openUpdate() {

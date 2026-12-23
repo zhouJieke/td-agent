@@ -259,7 +259,7 @@ declare a `description`.
 
 ### Published third-party plugins
 
-Chinese Thinking, DSH IM, and Inner Browser Use use precompiled npm tarballs
+Chinese Thinking, DSH IM, Inner Browser Use, Boot Splash, and Skill Usage Ranking use precompiled npm tarballs
 hosted under `https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/`. The `plugins` catalog in
 `pnpm-workspace.yaml` declares these URLs for `packages/builtin-plugin-bundle`.
 Commit `pnpm-lock.yaml` with dependency changes. Their `plugins.built-in` entries

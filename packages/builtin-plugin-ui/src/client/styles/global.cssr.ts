@@ -7,6 +7,12 @@ const { c } = cssr
 const INPUT_DOCK_SELECTOR = '[data-slot="conversation.input.dock"]:has(> :nth-child(3 of :not([data-dsh-tauri-worktree-mode-anchor])))'
 
 export default c([
+  c('[data-slot="settings.general.group.display.item"] > [data-plugin="@deepseek-ai/dsh-client-ui-action-cards"] > *', {
+    display: 'none !important',
+  }),
+  c('[data-slot="conversation.chat.turnTail"] [data-action-card]:is([data-action="create_personalized_page"], [data-action="enable_official_plugin"])', {
+    display: 'none !important',
+  }),
   c(`:where(${INPUT_DOCK_SELECTOR})`, {
     display: 'flex !important',
     flexDirection: 'column',
@@ -113,7 +119,16 @@ export default c([
     c('[class$="brand"], [class*="brand "]', {
       justifyContent: 'center !important',
     }),
+    c('[class$="brandIdentity"]:has([data-dsh-brand-lockup])', { height: 'auto' }, [
+      c('[class$="brandName"]', { height: 'auto' }),
+      c('[class$="brandMark"]', { display: 'none' }),
+    ]),
+    c('[data-dsh-brand-lockup]', { display: 'block', width: '112px', maxWidth: '100%', minWidth: '0' }),
   ]),
+  c('[data-dsh-brand-lockup]', { display: 'block', width: '156px', maxWidth: '100%', minWidth: '0' }),
+  c('[class$="fishHitbox"]:has([data-dsh-brand-lockup]) + [class$="titleGroup"] > span:first-child', { display: 'none' }),
+  c('[data-dsh-brand-lockup] img', { display: 'block', width: '100%', height: 'auto' }),
+  c('body:not([data-ds-dark-theme]) [data-dsh-brand-lockup] img:last-child, body[data-ds-dark-theme] [data-dsh-brand-lockup] img:first-child', { display: 'none' }),
   c('[class*="collapsed"] [class$="logoRow"]', {
     justifyContent: 'flex-start !important',
   }),

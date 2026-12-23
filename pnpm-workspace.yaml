@@ -213,7 +213,9 @@ catalogs:
   plugins:
     '@max-null/dsh-chinese-thinking': https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/max-null-dsh-chinese-thinking-0.3.1.tgz
     '@xmanrui/dsh-im': https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/xmanrui-dsh-im-6.0.0.tgz
+    dsh-boot-splash: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-boot-splash-1.0.0.tgz
     dsh-inner-browser-use: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-inner-browser-use-0.47.98.tgz
+    dsh-skill-usage-ranking: https://tdcunchu.oss-cn-beijing.aliyuncs.com/agent/dsh-skill-usage-ranking-1.0.0.tgz
   release:
     bumpp: 12.2.1
     changelogithub: 15.0.5

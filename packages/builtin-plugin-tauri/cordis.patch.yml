@@ -17,12 +17,15 @@
   disabled: true
 
 - id: action-cards
+  disabled: false
   config:
     enabled: false
+- id: client-ui-action-cards
+  disabled: false
 - id: creation-recommendations
-  disabled: true
+  disabled: false
 - id: plugin-recommendations
-  disabled: true
+  disabled: false
 
 - id: preset-chat
   disabled: true

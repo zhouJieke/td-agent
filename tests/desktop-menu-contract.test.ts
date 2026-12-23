@@ -20,9 +20,9 @@ describe('企业版原生菜单收敛', () => {
       expect(builderSource).not.toContain(`"${key}"`)
   })
 
-  it('帮助菜单不暴露反馈入口', () => {
-    expect(submenuItems('desktop-help-menu')).not.toContain('&desktop_feedback')
-    expect(submenuItems('desktop-help-menu')).not.toContain('&harness_feedback')
+  it('原生和窗口菜单均不显示帮助及反馈入口', () => {
+    expect(builderSource).not.toContain('desktop-help-menu')
+    expect(navbarSource).not.toContain('<HelpMenu')
     for (const action of ['desktop-feedback', 'desktop-harness-feedback'])
       expect(builderSource).not.toContain(`"${action}"`)
     expect(navbarSource).not.toContain('feedback')
@@ -31,7 +31,7 @@ describe('企业版原生菜单收敛', () => {
   it('保留手动检查更新入口并仅保留设置菜单项', () => {
     expect(builderSource).toContain('"desktop-check-update"')
     expect(builderSource).toContain('&check_update')
-    const configItem = new RegExp(`MenuItem::with_id\\(\\s*app,\\s*"desktop-config",\\s*crate::config::i18n::t\\("menu.settings"\\)`)
+    const configItem = /MenuItem::with_id\(\s*app,\s*"desktop-config",\s*crate::config::i18n::t\("menu.settings"\)/
     expect(builderSource).toMatch(configItem)
     expect(i18nSource).toContain('"menu.settings" =>')
     expect(i18nSource).not.toContain('"menu.profiles" =>')

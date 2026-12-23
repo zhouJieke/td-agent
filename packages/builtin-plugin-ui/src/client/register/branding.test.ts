@@ -1,6 +1,7 @@
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ClientContext } from 'dsh-tauri/client'
 import type { ComponentType } from 'react'
+import { readFileSync } from 'node:fs'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -43,8 +44,16 @@ describe('desktop branding', () => {
     const dispose = registerBranding.call(ctx)
 
     const name = core.entriesOfSlot('sidebar.brand.name')[0]
-    expect(renderToStaticMarkup(createElement(name.component as ComponentType))).toContain('问小达')
-    for (const [slot, size] of [['sidebar.brand.mark', 24], ['conversation.hero.brand.mark', 34]] as const) {
+    const lockup = renderToStaticMarkup(createElement(name.component as ComponentType))
+    const sources = [...lockup.matchAll(/<img src="([^"]+)"/g)].map(match => match[1])
+    expect(sources).toEqual(['brand-lockup.svg', 'brand-lockup-dark.svg'].map(filename =>
+      `data:image/svg+xml;base64,${readFileSync(new URL(`../../../../../assets/${filename}`, import.meta.url)).toString('base64')}`,
+    ))
+    expect(lockup).toContain('alt="问小达"')
+    expect(lockup).not.toContain('>问小达<')
+    const hero = core.entriesOfSlot('conversation.hero.brand.mark')[0]
+    expect(renderToStaticMarkup(createElement(hero.component as ComponentType))).toBe(lockup)
+    for (const [slot, size] of [['sidebar.brand.mark', 24]] as const) {
       const winner = core.entriesOfSlot(slot)[0]
       expect(winner.component).not.toBe(original)
       const markup = renderToStaticMarkup(createElement(winner.component as ComponentType<{ size: number }>, { size }))

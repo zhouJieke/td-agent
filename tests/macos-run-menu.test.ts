@@ -58,11 +58,10 @@ describe('macOS native menu', () => {
       '&view_menu',
       '&run_menu',
       '&window_menu',
-      '&help_menu',
     ])
     expect(builderSource).not.toContain('"desktop-application-menu"')
     expect(nativeMenuSource).toContain('window_menu.set_as_windows_menu_for_nsapp()?')
-    expect(nativeMenuSource).toContain('help_menu.set_as_help_menu_for_nsapp()?')
+    expect(nativeMenuSource).not.toContain('set_as_help_menu_for_nsapp')
   })
 
   it('binds the standard editing selectors so ⌘X/⌘C/⌘V/⌘A/⌘Z reach the webview (issue #860)', () => {
@@ -90,26 +89,13 @@ describe('macOS native menu', () => {
   })
 
   it.each([
-    ['desktop-config', 'application', 'menu.settings', '设置…', 'Settings…'],
-  ])('routes %s from its native item to the %s configuration tab', (action, tab, key, zh, en) => {
+    ['desktop-config', 'menu.settings', '设置…', 'Settings…'],
+  ])('routes %s from its native item to the appearance dialog', (action, key, zh, en) => {
     expect(builderSource).toMatch(new RegExp(`MenuItem::with_id\\(\\s*app,\\s*"${action}",\\s*crate::config::i18n::t\\("${key}"\\)`))
     const eventHandler = builderSource.slice(builderSource.indexOf('.on_menu_event(|app, event|'))
     expect(eventHandler).toMatch(new RegExp(`"${action}"[\\s\\S]*?app.emit_to\\(label, "macos-menu-action", event.id\\(\\).as_ref\\(\\)\\)`))
-    expect(menuActionsSource).toMatch(new RegExp(`case '${action}':\\s*onOpenConfig\\('${tab}'\\)`))
+    expect(menuActionsSource).toMatch(new RegExp(`case '${action}':\\s*onOpenConfig\\(\\)`))
     expect(i18nSource).toContain(`"${key}" => ("${zh}", "${en}"`)
-  })
-
-  it('groups documentation and shortcuts before diagnostics in Help', () => {
-    expect(submenuItems('desktop-help-menu')).toEqual([
-      '&documentation',
-      '&keyboard_shortcuts',
-      '&help_separator',
-      '&run_logs',
-      '&toggle_devtools',
-      '&task_manager',
-    ])
-    expect(i18nSource).toContain('"menu.toggle_devtools" => ("切换开发者工具", "Toggle Developer Tools"')
-    expect(i18nSource).toContain('"menu.task_manager" => ("任务管理器", "Task Manager"')
   })
 
   it('provides the native Run title in both languages', () => {
@@ -157,7 +143,7 @@ describe('macOS native menu', () => {
 
     for (const action of [
       'desktop-config',
-      'desktop-about',
+      'desktop-check-update',
       'desktop-copy-run-logs',
       'desktop-restart',
       'desktop-keyboard-shortcuts',

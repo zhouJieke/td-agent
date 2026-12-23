@@ -1,11 +1,16 @@
+import type { ButtonProps } from '../components/button'
 // @vitest-environment jsdom
 import type { SessionListStateLike } from './settings-trigger'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { store } from '../store'
 import { SettingsTrigger } from './settings-trigger'
 
+const mocks = vi.hoisted(() => ({ emit: vi.fn() }))
+
 vi.mock('dsh-tauri/client', async () => ({
+  emit: mocks.emit,
   ...await import('../../../../builtin-plugin-tauri/src/client/modules/reause'),
   ...await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'),
   ...await import('../../../../builtin-plugin-tauri/src/client/modules/lodash-es'),
@@ -13,14 +18,18 @@ vi.mock('dsh-tauri/client', async () => ({
 }))
 vi.mock('../locales', () => ({ locale: { useLocale: () => 'zh', text: (key: string) => key } }))
 vi.mock('../store', async () => {
-  const { defineStore } = await import('valtio-define')
+  const { defineStore } = await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define')
   return { store: {
     settings: defineStore({ state: () => ({ open: false, launcherShortcut: undefined }), actions: { openAt() { this.open = true } } }),
+    desktopUpdate: defineStore({ state: () => ({ status: null }), actions: { setStatus(status: unknown) { this.status = status as null } } }),
     sections: defineStore({ state: () => ({ onboarding: [] }) }),
   } }
 })
 vi.mock('../components/official', () => ({
-  SlotOutlet: ({ slotKey }: { slotKey: string }) => <span>{slotKey}</span>,
+  SlotOutlet: ({ slotKey }: { slotKey: string }) => createElement('span', null, slotKey),
+}))
+vi.mock('../components/button', () => ({
+  Button: ({ children, variant: _variant, size: _size, ...props }: ButtonProps) => createElement('button', props, children),
 }))
 
 const employee = { employeeNumber: 'TD000001', employeeName: '张三' }
@@ -31,6 +40,8 @@ function selectSessions<T>(select: (state: SessionListStateLike) => T): T {
 
 beforeEach(() => {
   store.settings.open = false
+  store.desktopUpdate.setStatus(null)
+  mocks.emit.mockReset().mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -39,9 +50,37 @@ afterEach(() => {
 })
 
 describe('侧栏账号与快捷操作', () => {
+  it.each([true, false])('新版本下载图标在宽侧栏=%s 时位于设置入口之前，点击打开更新窗口', async (wide) => {
+    render(createElement(SettingsTrigger, { wide, useSessions: selectSessions }))
+    expect(screen.queryByRole('button', { name: 'downloadApplicationUpdate' })).toBeNull()
+    await act(async () => {
+      store.desktopUpdate.setStatus({ version: '0.39.0', downloaded: false, downloading: false, progress: 0 })
+    })
+    const buttons = screen.getAllByRole('button')
+    expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual(['downloadApplicationUpdate', 'settings', 'logout'])
+    const update = screen.getByRole('button', { name: 'downloadApplicationUpdate' })
+    expect(update.querySelector('svg')).not.toBeNull()
+    expect(update.textContent).toBe('')
+    fireEvent.click(update)
+    expect(mocks.emit).toHaveBeenCalledExactlyOnceWith('dsh://desktop-update:open')
+    await act(async () => store.desktopUpdate.setStatus(null))
+    expect(screen.queryByRole('button', { name: 'downloadApplicationUpdate' })).toBeNull()
+  })
+
+  it('下载中和下载完成后更新图标提示', async () => {
+    store.desktopUpdate.setStatus({ version: '0.39.0', downloaded: false, downloading: true, progress: 42 })
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions }))
+    expect(screen.getByRole('button', { name: 'downloadingApplicationUpdate' }).title).toBe('downloadingApplicationUpdate')
+    await act(async () => {
+      store.desktopUpdate.setStatus({ version: '0.39.0', downloaded: true, downloading: false, progress: 0 })
+    })
+    expect(screen.getByRole('button', { name: 'installApplicationUpdate' }).title).toBe('installApplicationUpdate')
+    expect(screen.queryByRole('button', { name: 'downloadingApplicationUpdate' })).toBeNull()
+  })
+
   it('进入主页即展示姓名，设置和退出图标按顺序放在同一行', async () => {
     const getEmployee = vi.fn().mockResolvedValue(employee)
-    render(<SettingsTrigger wide useSessions={selectSessions} getEmployee={getEmployee} signOut={vi.fn()} />)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions, getEmployee, signOut: vi.fn() }))
     const row = await screen.findByRole('group', { name: '张三' })
     expect(row.textContent).toBe('张三')
     const buttons = within(row).getAllByRole('button')
@@ -56,7 +95,7 @@ describe('侧栏账号与快捷操作', () => {
 
   it('窄侧栏隐藏姓名文字，设置和退出图标仍可操作', async () => {
     const signOut = vi.fn().mockResolvedValue(undefined)
-    render(<SettingsTrigger wide={false} useSessions={selectSessions} getEmployee={vi.fn().mockResolvedValue(employee)} signOut={signOut} />)
+    render(createElement(SettingsTrigger, { wide: false, useSessions: selectSessions, getEmployee: vi.fn().mockResolvedValue(employee), signOut }))
     const row = await screen.findByRole('group', { name: '张三' })
     expect(row.textContent).toBe('')
     expect(row.querySelector('[title="张三"] svg')).not.toBeNull()
@@ -69,7 +108,7 @@ describe('侧栏账号与快捷操作', () => {
   it('个人信息失败可重试且仍允许退出登录', async () => {
     const getEmployee = vi.fn().mockRejectedValueOnce(new Error('DESKTOP_AUTH_NETWORK')).mockResolvedValue(employee)
     const signOut = vi.fn().mockResolvedValue(undefined)
-    render(<SettingsTrigger wide useSessions={selectSessions} getEmployee={getEmployee} signOut={signOut} />)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions, getEmployee, signOut }))
     await screen.findByRole('alert')
     expect(screen.getByRole('button', { name: 'logout' }).hasAttribute('disabled')).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'retry' }))
@@ -83,7 +122,7 @@ describe('侧栏账号与快捷操作', () => {
   it('点击退出图标调用退出，失败保留姓名供重试，成功清除姓名', async () => {
     const getEmployee = vi.fn().mockResolvedValue(employee)
     const signOut = vi.fn().mockRejectedValueOnce(new Error('DESKTOP_AUTH_VAULT_UNAVAILABLE')).mockResolvedValue(undefined)
-    render(<SettingsTrigger wide useSessions={selectSessions} getEmployee={getEmployee} signOut={signOut} />)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions, getEmployee, signOut }))
     await screen.findByRole('group', { name: '张三' })
     fireEvent.click(screen.getByRole('button', { name: 'logout' }))
     await screen.findByText('logoutFailed')
@@ -102,7 +141,7 @@ describe('侧栏账号与快捷操作', () => {
       finishSignOut = resolve
     })
     const signOut = vi.fn().mockReturnValue(pending)
-    render(<SettingsTrigger wide useSessions={selectSessions} getEmployee={vi.fn().mockResolvedValue(employee)} signOut={signOut} />)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions, getEmployee: vi.fn().mockResolvedValue(employee), signOut }))
     await screen.findByRole('group', { name: '张三' })
     const logout = screen.getByRole('button', { name: 'logout' })
     fireEvent.click(logout)
@@ -116,7 +155,7 @@ describe('侧栏账号与快捷操作', () => {
   })
 
   it('点击设置图标直接打开设置内容，不弹出菜单', async () => {
-    render(<SettingsTrigger wide useSessions={selectSessions} />)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions }))
     const settings = screen.getByRole('button', { name: 'settings' })
     expect(settings.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(settings)
@@ -127,7 +166,7 @@ describe('侧栏账号与快捷操作', () => {
   })
 
   it('未提供退出能力时禁用退出图标', () => {
-    render(<SettingsTrigger wide useSessions={selectSessions} />)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions }))
     expect(screen.getByRole('button', { name: 'logout' }).hasAttribute('disabled')).toBe(true)
   })
 })

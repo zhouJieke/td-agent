@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { ConfigTab } from './config'
 import { OverlaysProvider, useOverlay } from '@overlastic/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -25,21 +24,21 @@ vi.mock('@/ui/config/environment', () => ({ ConfigEnvironment: () => <div data-t
 let client: QueryClient
 let translations = createInstance()
 
-function Launcher({ tab }: { tab: ConfigTab }) {
+function Launcher() {
   const open = useOverlay(ConfigDialog)
   return (
-    <button onClick={() => { void open({ tab }).catch(() => {}) }}>
+    <button onClick={() => { void open().catch(() => {}) }}>
       open config
     </button>
   )
 }
 
-async function openConfig(tab: ConfigTab) {
+async function openConfig() {
   render(
     <I18nextProvider i18n={translations}>
       <QueryClientProvider client={client}>
         <OverlaysProvider>
-          <Launcher tab={tab} />
+          <Launcher />
         </OverlaysProvider>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -68,16 +67,10 @@ afterEach(() => {
 })
 
 describe('配置面板', () => {
-  it('opens the environment tab after the data directory entry', async () => {
-    await openConfig('application')
-
-    const dataDir = screen.getByTestId('dsh-config-nav-dataDir')
-    const environment = screen.getByTestId('dsh-config-nav-environment')
-    expect(dataDir.compareDocumentPosition(environment) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(environment.textContent).toBe('Environment')
-
-    fireEvent.click(environment)
-    expect(await screen.findByTestId('config-environment')).toBeTruthy()
-    expect(screen.queryByTestId('config-debug')).toBeNull()
+  it('直接显示外观，不提供应用、数据和环境入口', async () => {
+    await openConfig()
+    expect(await screen.findByTestId('config-appearance')).toBeTruthy()
+    for (const id of ['config-debug', 'config-data-dir', 'config-environment', 'dsh-config-nav-application', 'dsh-config-nav-dataDir', 'dsh-config-nav-environment'])
+      expect(screen.queryByTestId(id)).toBeNull()
   })
 })

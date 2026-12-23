@@ -1,18 +1,15 @@
 import type { DshViewCommand } from '@/hooks/use-dsh-shortcuts'
 import type { DshPlugin } from '@/types'
-import type { ConfigTab } from '@/ui/dialog/config'
 import {
-  ArrowRotateRight,
   LayoutSideContent,
   LayoutSideContentLeft,
 } from '@gravity-ui/icons'
-import { Button, Chip, Dropdown, Label, Separator } from '@heroui/react'
+import { Button, Chip, Dropdown, Label } from '@heroui/react'
 import { useOverlay } from '@overlastic/react'
 import { useQuery } from '@tanstack/react-query'
 import { getIdentifier } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { If } from 'react-if-lite'
 import { cn } from 'tailwind-variants'
@@ -20,7 +17,6 @@ import { useStore } from 'valtio-define'
 import { queryKeys } from '@/config/query-keys'
 import { DSH_VIEW_COMMANDS, shortcutHint, useDshShortcuts } from '@/hooks/use-dsh-shortcuts'
 import { useDshStyle } from '@/hooks/use-dsh-style'
-import { useHelpActions } from '@/hooks/use-help-menu'
 import { onDragRegionPointerDown, useMacOSFullscreen } from '@/hooks/use-window-chrome'
 import { MacOSMenuActions } from '@/layout/macos-menu-actions'
 import { store } from '@/store'
@@ -28,7 +24,6 @@ import { ConfigDialog } from '@/ui/dialog/config'
 import { DesktopUpdateDialog } from '@/ui/dialog/update'
 import { handleWindowAction } from '@/utils/window-actions'
 import { IS_MACOS } from '@/utils/window-frame'
-import { HelpMenu } from './help-menu'
 import { ShortcutLabel } from './shortcut-label'
 import { WindowControls } from './window-controls'
 
@@ -41,13 +36,6 @@ const APP_IDENTIFIER_QUERY = {
 }
 
 type FileAction = 'new-window' | 'new-chat' | 'open-folder' | 'close' | 'quit'
-
-const CONFIG_TABS = [
-  { id: 'application', labelKey: 'config.application' },
-  { id: 'appearance', labelKey: 'config.appearance' },
-  { id: 'dataDir', labelKey: 'config.dataDir' },
-  { id: 'environment', labelKey: 'config.environment' },
-] as const
 
 export interface NavbarProps {
   sidebarCollapsed?: boolean
@@ -69,7 +57,6 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
   const { updateInfo, downloading, downloadProgress } = useStore(store.desktopUpdater)
   const [dshStyle] = useDshStyle()
   const [{ rows: shortcutRows }] = useDshShortcuts()
-  const [runMenuOpen, setRunMenuOpen] = useState(false)
 
   const openConfigDialog = useOverlay(ConfigDialog)
   const openUpdateDialog = useOverlay(DesktopUpdateDialog)
@@ -77,25 +64,15 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
   const tauriEnabled = plugins.some(plugin => plugin.id === TAURI_PLUGIN_ID)
   const windowLabel = getCurrentWindow().label
   const isMainWindow = windowLabel === 'main'
-  const helpActions = useHelpActions(t, {
-    openUpdateDialog: () => {
-      void openUpdateDialog().catch(() => {})
-    },
-  })
   const isNightly = appIdentifier === 'dsh-tauri-nightly'
   const showUpdateAvailable = appIdentifier != null && !isNightly && updateInfo != null
 
-  function handleOpenConfig(tab?: ConfigTab) {
-    void openConfigDialog({ tab }).catch(() => {})
+  function handleOpenConfig() {
+    void openConfigDialog().catch(() => {})
   }
 
   function handleOpenUpdateDialog() {
     void openUpdateDialog().catch(() => {})
-  }
-
-  function handleQuickRestart() {
-    setRunMenuOpen(false)
-    void store.harness.restart()
   }
 
   function handleFileAction(key: FileAction) {
@@ -276,8 +253,7 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
               </Dropdown.Menu>
             </Dropdown.Popover>
           </Dropdown>
-          <Dropdown isOpen={runMenuOpen} onOpenChange={setRunMenuOpen}>
-            {' '}
+          <Dropdown>
             <Button
               className="h-6 text-[12.5px] px-1.5"
               size="sm"
@@ -289,56 +265,17 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
             </Button>
             <Dropdown.Popover className="min-w-55" data-testid="dsh-navbar-menu-popover">
               <Dropdown.Menu>
-                {CONFIG_TABS.map(item => (
-                  <Fragment key={item.id}>
-                    <Dropdown.Item
-                      id={item.id}
-                      data-testid={`dsh-navbar-item-${item.id}`}
-                      textValue={t(item.labelKey)}
-                      onAction={() => handleOpenConfig(item.id)}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <Label>{t(item.labelKey)}</Label>
-                        <If cond={item.id === 'application'}>
-                          {/* 菜单项整行是 pressable，按钮外包一层专门拦冒泡：React Aria 的
-                            pressable 只在 pointerdown / click 上收口，pointerup 会冒泡到菜单项，
-                            被菜单项当成「按在别处、松手落在我身上」而自行补一次 click，
-                            顺带把菜单项动作（打开配置面板）也触发了——所以 pointerup 必须在这里拦。 */}
-                          <span
-                            className="flex shrink-0 items-center"
-                            onClick={event => event.stopPropagation()}
-                            onPointerDown={event => event.stopPropagation()}
-                            onPointerUp={event => event.stopPropagation()}
-                          >
-                            <Button
-                              className="size-6 hover:bg-background-tertiary"
-                              isIconOnly
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t('app.restart')}
-                              data-testid="dsh-navbar-item-application-restart"
-                              onPress={handleQuickRestart}
-                            >
-                              <ArrowRotateRight className="size-3.5" />
-                            </Button>
-                          </span>
-                        </If>
-                      </div>
-                    </Dropdown.Item>
-                    <If cond={item.id === 'appearance'}>
-                      <Separator />
-                    </If>
-                  </Fragment>
-                ))}
+                <Dropdown.Item
+                  id="appearance"
+                  data-testid="dsh-navbar-item-appearance"
+                  textValue={t('config.appearance')}
+                  onAction={handleOpenConfig}
+                >
+                  <Label>{t('config.appearance')}</Label>
+                </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>
           </Dropdown>
-          <HelpMenu
-            onAction={key => helpActions.run(key, onOpenShortcuts)}
-            onOpenShortcuts={onOpenShortcuts}
-            shortcutRows={shortcutRows}
-            showUpdateAvailable={showUpdateAvailable}
-          />
         </div>
       </If>
 

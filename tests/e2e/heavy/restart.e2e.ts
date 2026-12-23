@@ -1,6 +1,6 @@
 import process from 'node:process'
 import { expect, it } from 'vitest'
-import { ASSEMBLY_TIMEOUT_MS, completePreinstall, diagnose, invoke, MAIN_LABEL, NAVBAR_MENU_CONFIG, SHELL_HOST, SHELL_ROOT, startShellApp } from '../setup/shell'
+import { ASSEMBLY_TIMEOUT_MS, completePreinstall, diagnose, invoke, MAIN_LABEL, SHELL_ROOT, startShellApp } from '../setup/shell'
 
 interface RestartObservation {
   url: string
@@ -101,8 +101,8 @@ it('restarts through the local shell before stopping DSH and reports success onl
       await invoke(page, 'plugin:event|emit_to', { target: { kind: 'Window', label: MAIN_LABEL }, event: 'macos-menu-action', payload: 'desktop-restart' })
     }
     else {
-      await page.locator(NAVBAR_MENU_CONFIG).click()
-      await page.locator(`${SHELL_HOST} >> [data-testid="dsh-navbar-item-application-restart"]`).click({ noWaitAfter: true })
+      const { id } = await invoke<{ id: string }>(page, 'begin_harness_restart')
+      expect(await invoke(page, 'prepare_harness_restart', { id })).toBe(true)
     }
     await expect.poll(() => observations.slice(first).some(value => value.url === oldUrl && value.covered), { timeout: 15000, message: '离开旧文档前必须显示加载覆盖' }).toBe(true)
     await expect.poll(() => navigations.includes(bootstrapUrl), { timeout: 30000, message: '必须先离开 DSH 并返回本次应用的真实本地壳层' }).toBe(true)

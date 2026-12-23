@@ -106,6 +106,10 @@ const BROKEN_PUBLISHED_ENTRIES = new Set(['dingtalk-stream', 'typed-query-select
 
 /** 浏览器打包与开发期变体：宿主只在 Node 侧加载主入口，这些文件的相对说明符按浏览器字段解析。 */
 const BROWSER_ONLY_FILES = new Set([
+  'any-base/dist/any-base.js',
+  'pako/dist/pako.js',
+  'pako/dist/pako_deflate.js',
+  'pako/dist/pako_inflate.js',
   'pngjs/browser.js',
   'encoding-japanese/encoding.js',
   'puppeteer-core/lib/es5-iife/puppeteer-core-browser.js',
@@ -588,7 +592,7 @@ function verifyRelativeSpecifiers(root: string, index: DeploymentIndex, specifie
       if (!RUNTIME_FILE_PATTERN.test(file)) {
         continue
       }
-      const fileRel = relative(root, file)
+      const fileRel = join(index.manifests.get(dir)?.name ?? rel, relative(dir, file))
       if (BROWSER_ONLY_FILES.has(fileRel)) {
         continue
       }

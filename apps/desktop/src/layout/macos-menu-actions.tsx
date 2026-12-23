@@ -1,5 +1,4 @@
 import type { DshViewCommand } from '@/hooks/use-dsh-shortcuts'
-import type { ConfigTab } from '@/ui/dialog/config'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useTranslation } from 'react-i18next'
@@ -13,7 +12,7 @@ export interface MacOSMenuActionsProps {
   onOpenFolder?: () => void
   onOpenShortcuts?: () => void
   onViewCommand?: (command: DshViewCommand) => void
-  onOpenConfig: (tab?: ConfigTab) => void
+  onOpenConfig: () => void
   onOpenUpdateDialog: () => void
 }
 
@@ -59,7 +58,7 @@ export function MacOSMenuActions({
         store.harness.reloadWebview()
         break
       case 'desktop-config':
-        onOpenConfig('application')
+        onOpenConfig()
         break
       case 'desktop-toggle-devtools':
         helpActions.run('toggle-devtools')

@@ -1,10 +1,11 @@
 import type { EmployeeInfo, SessionId, SessionListState } from 'dsh-tauri/client'
 import type { ReactElement } from 'react'
 import type { SelectorHook } from '../types/selector'
-import { cn, If, uniq, useAsyncState, useStore } from 'dsh-tauri/client'
+import { cn, emit, If, uniq, useAsyncState, useStore } from 'dsh-tauri/client'
 import { useState } from 'react'
+import { DESKTOP_UPDATE_OPEN_EVENT } from '../../../../builtin-plugin-tauri/src/shared/constants'
 import { Button } from '../components/button'
-import { ArrowRightFromSquare, Gear, Person } from '../components/icons'
+import { ArrowDownToLine, ArrowRightFromSquare, Gear, Person } from '../components/icons'
 import { SlotOutlet } from '../components/official'
 import { SETTINGS_ONBOARDING_SLOT } from '../constants'
 import { locale } from '../locales'
@@ -34,7 +35,13 @@ function isMainViewRetained(session: RetainedSessionLike): boolean {
 export function SettingsTrigger({ wide, useSessions, getEmployee, signOut }: SettingsTriggerProps): ReactElement {
   const { open, launcherShortcut } = useStore(store.settings)
   const { onboarding } = useStore(store.sections)
+  const { status: desktopUpdate } = useStore(store.desktopUpdate)
   locale.useLocale()
+  let updateLabel = locale.text('downloadApplicationUpdate', { version: desktopUpdate?.version })
+  if (desktopUpdate?.downloading)
+    updateLabel = locale.text('downloadingApplicationUpdate', { progress: Math.round(desktopUpdate.progress) })
+  else if (desktopUpdate?.downloaded)
+    updateLabel = locale.text('installApplicationUpdate', { version: desktopUpdate.version })
   const [completed, setCompleted] = useState<string[]>([])
   const { state: employee, setState: setEmployee, execute: loadEmployee, isLoading: loadingEmployee, error: employeeError } = useAsyncState<EmployeeInfo | undefined>(async () => getEmployee?.(), undefined, { immediate: Boolean(getEmployee), onError: () => {} })
   const onboardingActive = useSessions((state) => {
@@ -81,6 +88,20 @@ export function SettingsTrigger({ wide, useSessions, getEmployee, signOut }: Set
           <If cond={wide}><span className="min-w-0 flex-1 truncate text-left">{accountLabel}</span></If>
         </div>
         <div className={cn('ml-auto flex shrink-0 items-center gap-[4px]', !wide && 'ml-0 flex-col')}>
+          <If cond={desktopUpdate !== null}>
+            <Button
+              variant="ghost"
+              size="md"
+              className="size-[36px]! shrink-0 p-0!"
+              aria-label={updateLabel}
+              aria-haspopup="dialog"
+              title={updateLabel}
+              data-dsh-desktop-update
+              onClick={() => { void emit(DESKTOP_UPDATE_OPEN_EVENT).catch(error => console.warn('[DesktopUpdater] failed to open update dialog:', error)) }}
+            >
+              <ArrowDownToLine width={16} height={16} aria-hidden className="shrink-0" />
+            </Button>
+          </If>
           <Button
             variant="ghost"
             size="md"

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { waitHealthy } from '../setup/harness'
-import { ASSEMBLY_TIMEOUT_MS, completePreinstall, CONFIG_DIALOG, CONFIG_DIALOG_CLOSE, CONFIG_RELOAD_PAGE, diagnose, invoke, MAIN_LABEL, NAVBAR_MENU_CONFIG, NAVBAR_MENU_POPOVER, pageErrors, SHELL_ROOT, shellAppScope, WINDOW_TIMEOUT_MS } from '../setup/shell'
+import { ASSEMBLY_TIMEOUT_MS, completePreinstall, CONFIG_DIALOG, CONFIG_DIALOG_CLOSE, diagnose, invoke, MAIN_LABEL, NAVBAR_MENU_CONFIG, NAVBAR_MENU_POPOVER, pageErrors, SHELL_ROOT, shellAppScope, WINDOW_TIMEOUT_MS } from '../setup/shell'
 
 interface BrowserReservation {
   lease: string
@@ -117,8 +117,8 @@ describe('desktop boot and profile lifecycle', () => {
     try {
       await main.locator(NAVBAR_MENU_CONFIG).click({ timeout: WINDOW_TIMEOUT_MS })
       await expect.poll(() => main.locator(NAVBAR_MENU_POPOVER).isVisible(), { timeout: WINDOW_TIMEOUT_MS, message: '必须打开真实的壳层菜单' }).toBe(true)
-      await main.locator('[data-testid="dsh-navbar-item-application"]').click()
-      await expect.poll(() => main.locator(CONFIG_DIALOG).isVisible(), { timeout: WINDOW_TIMEOUT_MS, message: '点击 Application 菜单项必须打开设置对话框' }).toBe(true)
+      await main.locator('[data-testid="dsh-navbar-item-appearance"]').click()
+      await expect.poll(() => main.locator(CONFIG_DIALOG).isVisible(), { timeout: WINDOW_TIMEOUT_MS, message: '点击外观菜单项必须打开设置对话框' }).toBe(true)
       expect(main.url().startsWith(origin), '打开壳层菜单不得把主窗口导航走').toBe(true)
       await main.locator(CONFIG_DIALOG_CLOSE).click()
       await expect.poll(() => main.locator(CONFIG_DIALOG).isVisible(), { timeout: WINDOW_TIMEOUT_MS, message: '关闭设置对话框必须执行实际关闭动作' }).toBe(false)
@@ -164,17 +164,9 @@ describe('desktop boot and profile lifecycle', () => {
     expect(await pageErrors(main), `${label}不应产生页面异常`).toEqual([])
   }
 
-  it('reloads the hosted page from the config panel without restarting the core service', async () => {
+  it.runIf(process.platform === 'darwin')('reloads the hosted page from the native View menu without restarting the core service', async () => {
     await assertReloadPreservesCore('刷新页面', async (main) => {
-      if (process.platform === 'darwin') {
-        await invoke(main, 'plugin:event|emit_to', { target: { kind: 'Window', label: MAIN_LABEL }, event: 'macos-menu-action', payload: 'desktop-config' })
-      }
-      else {
-        await main.locator(NAVBAR_MENU_CONFIG).click({ timeout: WINDOW_TIMEOUT_MS })
-        await main.locator('[data-testid="dsh-navbar-item-application"]').click({ timeout: WINDOW_TIMEOUT_MS })
-      }
-      await main.locator(CONFIG_DIALOG).waitFor({ state: 'visible', timeout: WINDOW_TIMEOUT_MS })
-      await main.locator(CONFIG_RELOAD_PAGE).click({ noWaitAfter: true, timeout: WINDOW_TIMEOUT_MS })
+      await invoke(main, 'plugin:event|emit_to', { target: { kind: 'Window', label: MAIN_LABEL }, event: 'macos-menu-action', payload: 'desktop-reload-page' })
     })
   })
 

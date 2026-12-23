@@ -414,57 +414,6 @@ pub fn install_macos_menu(app: &crate::AppHandle<ElectronRuntime>) -> tauri::Res
         ],
     )?;
 
-    let run_logs = MenuItem::with_id(
-        app,
-        "desktop-copy-run-logs",
-        crate::config::i18n::t("menu.run_logs"),
-        true,
-        None::<&str>,
-    )?;
-    let toggle_devtools = MenuItem::with_id(
-        app,
-        "desktop-toggle-devtools",
-        crate::config::i18n::t("menu.toggle_devtools"),
-        true,
-        None::<&str>,
-    )?;
-    let task_manager = MenuItem::with_id(
-        app,
-        "desktop-task-manager",
-        crate::config::i18n::t("menu.task_manager"),
-        true,
-        None::<&str>,
-    )?;
-    let help_separator = PredefinedMenuItem::separator(app)?;
-    let documentation = MenuItem::with_id(
-        app,
-        "desktop-documentation",
-        crate::config::i18n::t("menu.documentation"),
-        true,
-        None::<&str>,
-    )?;
-    let keyboard_shortcuts = MenuItem::with_id(
-        app,
-        "desktop-keyboard-shortcuts",
-        crate::config::i18n::t("menu.keyboard_shortcuts"),
-        true,
-        None::<&str>,
-    )?;
-    let help_menu = Submenu::with_id_and_items(
-        app,
-        "desktop-help-menu",
-        crate::config::i18n::t("menu.help"),
-        true,
-        &[
-            &documentation,
-            &keyboard_shortcuts,
-            &help_separator,
-            &run_logs,
-            &toggle_devtools,
-            &task_manager,
-        ],
-    )?;
-
     let new_window = MenuItem::with_id(
         app,
         "desktop-new-window",
@@ -551,12 +500,10 @@ pub fn install_macos_menu(app: &crate::AppHandle<ElectronRuntime>) -> tauri::Res
             &view_menu,
             &run_menu,
             &window_menu,
-            &help_menu,
         ],
     )?;
     let _ = app.set_menu(menu)?;
     window_menu.set_as_windows_menu_for_nsapp()?;
-    help_menu.set_as_help_menu_for_nsapp()?;
     *MACOS_FULLSCREEN_MENU_ITEM
         .get_or_init(|| Mutex::new(None))
         .lock()

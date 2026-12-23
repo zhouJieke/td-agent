@@ -5,7 +5,9 @@
   "dependencies": {
     "@max-null/dsh-chinese-thinking": "catalog:plugins",
     "@xmanrui/dsh-im": "catalog:plugins",
+    "dsh-boot-splash": "catalog:plugins",
     "dsh-inner-browser-use": "catalog:plugins",
+    "dsh-skill-usage-ranking": "catalog:plugins",
     "dsh-taiwind": "catalog:",
     "dsh-tauri": "workspace:*",
     "dsh-tauri-archive": "workspace:*",

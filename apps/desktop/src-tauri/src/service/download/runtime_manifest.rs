@@ -1,9 +1,11 @@
+use crate::AppHandle;
 use serde::Deserialize;
 use std::time::Duration;
-use crate::AppHandle;
 
 use super::{InstallKind, LatestDshPkg};
 use crate::config;
+
+const DSH_MANIFEST_VERSION: &str = "0.3.0-rc.3";
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct RuntimeAsset {
@@ -63,7 +65,9 @@ impl RuntimeManifest {
             ("macos" | "windows", "arm64") => "aarch64",
             ("macos" | "windows", "x64") => "x86_64",
             _ => {
-                return Err("RUNTIME_MANIFEST_INVALID: unsupported platform or architecture".into())
+                return Err(
+                    "RUNTIME_MANIFEST_INVALID: unsupported platform or architecture".into(),
+                );
             }
         };
         if self.pnpm.version != config::PNPM_VERSION {
@@ -74,6 +78,17 @@ impl RuntimeManifest {
                 != Some(self.dsh.asset.version.as_str())
         {
             return Err("RUNTIME_MANIFEST_INVALID: dsh tag and version mismatch".into());
+        }
+        if !crate::service::core::core_supports_bundled_plugins(&self.dsh.asset.version, None) {
+            return Err(format!(
+                "RUNTIME_MANIFEST_INVALID: unsupported dsh core version {}",
+                self.dsh.asset.version
+            ));
+        }
+        if self.dsh.asset.version != DSH_MANIFEST_VERSION {
+            return Err(format!(
+                "RUNTIME_MANIFEST_INVALID: dsh version does not match manifest version {DSH_MANIFEST_VERSION}"
+            ));
         }
         let mut assets = vec![
             (
@@ -142,7 +157,9 @@ fn manifest_target(
         ("macos", _, "deepseek-harness-pkg-macos-arm64") => Some(("macos", "arm64")),
         ("macos", _, "deepseek-harness-pkg-macos-x64") => Some(("macos", "x64")),
         ("windows", "x86_64" | "x64", "deepseek-harness-pkg-windows") => Some(("windows", "x64")),
-        ("windows", "aarch64" | "arm64", "deepseek-harness-pkg-windows") => Some(("windows", "arm64")),
+        ("windows", "aarch64" | "arm64", "deepseek-harness-pkg-windows") => {
+            Some(("windows", "arm64"))
+        }
         _ => None,
     }
 }
@@ -158,28 +175,32 @@ pub(crate) async fn fetch<R: tauri::Runtime>(
     ) else {
         return Ok(None);
     };
-    let url = format!(
-        "{}/manifests/runtime-{platform}-{arch}.json",
-        config::RUNTIME_DOWNLOAD_BASE_URL
-    );
     let client = config::proxy::http_client_builder(app)?
         .user_agent("Td-Agent")
         .timeout(Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|error| format!("RUNTIME_MANIFEST_FETCH_FAILED: {error}"))?;
-    fetch_from(&client, &url, platform, arch, core_asar)
-        .await
-        .map(Some)
+    fetch_from(
+        &client,
+        config::RUNTIME_DOWNLOAD_BASE_URL,
+        platform,
+        arch,
+        core_asar,
+    )
+    .await
+    .map(Some)
 }
 
 async fn fetch_from(
     client: &reqwest::Client,
-    url: &str,
+    base_url: &str,
     platform: &str,
     arch: &str,
     core_asar: bool,
 ) -> Result<RuntimeManifest, String> {
+    let url =
+        format!("{base_url}/manifests/dsh-{DSH_MANIFEST_VERSION}/runtime-{platform}-{arch}.json");
     let manifest = client
         .get(url)
         .send()
@@ -209,9 +230,9 @@ mod tests {
                 "sha256": "deafa7ec98a1218b6a047289b92fbe2395c1e22d3495bb711653013218ee15ee"
             },
             "dsh": {
-                "version": "0.3.0-alpha.1",
-                "tag": "dsh-0.3.0-alpha.1-40100000000",
-                "url": "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-alpha.1-40100000000/deepseek-harness-pkg-macos-arm64.asar.zip",
+                "version": "0.3.0-rc.3",
+                "tag": "dsh-0.3.0-rc.3-49897955952",
+                "url": "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-rc.3-49897955952/deepseek-harness-pkg-macos-arm64.asar.zip",
                 "sha256": "3e00d68b6946c55113ba49b8bed6c7c2008de71812e24d6e56af8ac2dbc1c3c9"
             }
         })
@@ -222,13 +243,16 @@ mod tests {
         let manifest: RuntimeManifest = serde_json::from_value(fixture()).unwrap();
         let manifest = manifest.validate("macos", "arm64", true).unwrap();
         let dsh = manifest.dsh_package();
-        assert_eq!(dsh.tag, "dsh-0.3.0-alpha.1-40100000000");
-        assert_eq!(dsh.commit, "40100000000");
+        assert_eq!(dsh.tag, "dsh-0.3.0-rc.3-49897955952");
+        assert_eq!(dsh.commit, "49897955952");
         assert_eq!(
             dsh.digest.as_deref(),
             Some("3e00d68b6946c55113ba49b8bed6c7c2008de71812e24d6e56af8ac2dbc1c3c9")
         );
-        assert_eq!(manifest.asset(InstallKind::Pnpm, None).unwrap().version, "11.7.0");
+        assert_eq!(
+            manifest.asset(InstallKind::Pnpm, None).unwrap().version,
+            "11.7.0"
+        );
         assert_eq!(
             manifest.asset(InstallKind::Dsh, Some(&dsh)).unwrap().url,
             dsh.asset_url
@@ -251,7 +275,10 @@ mod tests {
             ("/arch", serde_json::json!("x64")),
             ("/pnpm/version", serde_json::json!("11.8.0")),
             ("/dsh/version", serde_json::json!("latest")),
-            ("/dsh/tag", serde_json::json!("dsh-0.3.0-alpha.2-40100000001")),
+            (
+                "/dsh/tag",
+                serde_json::json!("dsh-0.3.0-alpha.2-40100000001"),
+            ),
             ("/dsh/sha256", serde_json::json!("g".repeat(64))),
             ("/pnpm/sha256", serde_json::json!("0".repeat(64))),
         ] {
@@ -269,6 +296,71 @@ mod tests {
         let mut missing = fixture();
         missing.as_object_mut().unwrap().remove("dsh");
         assert!(serde_json::from_value::<RuntimeManifest>(missing).is_err());
+    }
+
+    #[test]
+    fn rejects_core_versions_outside_the_supported_series_or_below_its_minimum() {
+        for version in ["0.2.1-rc.2", "0.3.0-alpha.0", "0.4.0-rc.1", "1.0.0"] {
+            let mut source = fixture();
+            let tag = format!("dsh-{version}-49897955952");
+            source["dsh"]["version"] = version.into();
+            source["dsh"]["tag"] = tag.clone().into();
+            source["dsh"]["url"] = format!(
+                "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/{tag}/deepseek-harness-pkg-macos-arm64.asar.zip"
+            )
+            .into();
+            let manifest: RuntimeManifest = serde_json::from_value(source).unwrap();
+            assert_eq!(
+                manifest.validate("macos", "arm64", true).unwrap_err(),
+                format!("RUNTIME_MANIFEST_INVALID: unsupported dsh core version {version}"),
+                "{version}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_compatible_core_versions_that_do_not_match_the_manifest_version() {
+        for version in ["0.3.0-rc.2", "0.3.0-rc.4", "0.3.1"] {
+            let mut source = fixture();
+            let tag = format!("dsh-{version}-49897955952");
+            source["dsh"]["version"] = version.into();
+            source["dsh"]["tag"] = tag.clone().into();
+            source["dsh"]["url"] = format!(
+                "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/{tag}/deepseek-harness-pkg-macos-arm64.asar.zip"
+            )
+            .into();
+            let manifest: RuntimeManifest = serde_json::from_value(source).unwrap();
+            assert_eq!(
+                manifest.validate("macos", "arm64", true).unwrap_err(),
+                "RUNTIME_MANIFEST_INVALID: dsh version does not match manifest version 0.3.0-rc.3",
+                "{version}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_rc3_core_with_both_package_formats() {
+        for (core_asar, filename) in [
+            (true, "deepseek-harness-pkg-macos-arm64.asar.zip"),
+            (false, "deepseek-harness-pkg-macos-arm64.zip"),
+        ] {
+            let mut source = fixture();
+            source["dsh"]["version"] = "0.3.0-rc.3".into();
+            source["dsh"]["tag"] = "dsh-0.3.0-rc.3-49897955952".into();
+            source["dsh"]["url"] = format!(
+                "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-rc.3-49897955952/{filename}"
+            )
+            .into();
+            let manifest: RuntimeManifest = serde_json::from_value(source).unwrap();
+            assert_eq!(
+                manifest
+                    .validate("macos", "arm64", core_asar)
+                    .unwrap()
+                    .dsh_package()
+                    .tag,
+                "dsh-0.3.0-rc.3-49897955952"
+            );
+        }
     }
 
     #[test]
@@ -361,7 +453,7 @@ mod tests {
             source["platform"] = platform.into();
             source["arch"] = arch.into();
             source["dsh"]["url"] = format!(
-                "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-alpha.1-40100000000/{dsh_name}"
+                "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-rc.3-49897955952/{dsh_name}"
             )
             .into();
             source["dsh"]["sha256"] = dsh_sha.into();
@@ -398,12 +490,21 @@ mod tests {
                 for (field, value) in [
                     ("version", "2.52.0.1".to_string()),
                     ("sha256", "0".repeat(64)),
-                    ("url", format!("https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/git/2.53.0.2/MinGit-2.53.0.2-{}.zip", if arch == "arm64" { "64-bit" } else { "arm64" })),
+                    (
+                        "url",
+                        format!(
+                            "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/git/2.53.0.2/MinGit-2.53.0.2-{}.zip",
+                            if arch == "arm64" { "64-bit" } else { "arm64" }
+                        ),
+                    ),
                 ] {
                     let mut invalid = source.clone();
                     invalid["git"][field] = value.into();
                     let manifest: RuntimeManifest = serde_json::from_value(invalid).unwrap();
-                    assert!(manifest.validate(platform, arch, core_asar).is_err(), "{platform}-{arch}: {field}");
+                    assert!(
+                        manifest.validate(platform, arch, core_asar).is_err(),
+                        "{platform}-{arch}: {field}"
+                    );
                 }
             }
             let manifest: RuntimeManifest = serde_json::from_value(source).unwrap();
@@ -412,7 +513,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fetches_and_validates_the_http_manifest_before_selecting_assets() {
+    async fn fetches_the_versioned_manifest_before_selecting_assets() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -426,21 +527,24 @@ mod tests {
             stream.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
             String::from_utf8(request).unwrap()
         });
-        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
         let manifest = fetch_from(
             &client,
-            &format!("http://{address}/runtime.json"),
+            &format!("http://{address}/td-agent"),
             "macos",
             "arm64",
             true,
         )
         .await
         .unwrap();
-        assert_eq!(manifest.dsh_package().tag, "dsh-0.3.0-alpha.1-40100000000");
-        assert!(server
-            .await
-            .unwrap()
-            .starts_with("GET /runtime.json HTTP/1.1\r\n"));
+        assert_eq!(manifest.dsh_package().tag, "dsh-0.3.0-rc.3-49897955952");
+        assert!(server.await.unwrap().starts_with(
+            "GET /td-agent/manifests/dsh-0.3.0-rc.3/runtime-macos-arm64.json HTTP/1.1\r\n"
+        ));
     }
 
     #[tokio::test]
@@ -464,7 +568,7 @@ mod tests {
             .unwrap();
         let error = fetch_from(
             &client,
-            &format!("http://{address}/runtime.json"),
+            &format!("http://{address}/td-agent"),
             "macos",
             "x64",
             true,
@@ -479,7 +583,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn missing_manifest_is_an_error_instead_of_an_unverified_download() {
+    async fn missing_versioned_manifest_is_an_error_without_using_the_shared_manifest() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -495,11 +599,16 @@ mod tests {
                 )
                 .await
                 .unwrap();
+            String::from_utf8(request).unwrap()
         });
-        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
         let error = fetch_from(
             &client,
-            &format!("http://{address}/runtime.json"),
+            &format!("http://{address}/td-agent"),
             "macos",
             "arm64",
             true,
@@ -508,6 +617,8 @@ mod tests {
         .unwrap_err();
         assert!(error.starts_with("RUNTIME_MANIFEST_FETCH_FAILED:"));
         assert!(error.contains("404"));
-        server.await.unwrap();
+        assert!(server.await.unwrap().starts_with(
+            "GET /td-agent/manifests/dsh-0.3.0-rc.3/runtime-macos-arm64.json HTTP/1.1\r\n"
+        ));
     }
 }
