@@ -23,12 +23,13 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           from pathlib import Path
-          files = list(Path('dist').glob('*.exe'))
+          files = list(Path('dist').rglob('*.exe'))
           assert len(files) == 1, files
           installer = files[0]
           with installer.open('rb') as stream:
               assert stream.read(2) == b'MZ', 'Invalid Windows installer'
           assert installer.stat().st_size > 100_000_000, 'Unexpected installer size'
+          installer = installer.rename(Path('dist') / installer.name)
           print(installer.name, installer.stat().st_size)
           PYTHON
           (cd dist && sha256sum *.exe > SHA256SUMS.txt)
