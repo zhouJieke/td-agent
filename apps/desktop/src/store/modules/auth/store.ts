@@ -56,10 +56,7 @@ export const auth = defineStore({
       if (!isTauri())
         throw new Error('DESKTOP_AUTH_NATIVE_REQUIRED')
       const current = revision
-      const employee = await invoke<EmployeeInfo>('desktop_auth_employee').catch(error => handleSessionError(error, current))
-      if (current !== revision)
-        throw new Error('DESKTOP_AUTH_SESSION_MISSING')
-      return employee
+      return sessionResult(current, invoke<EmployeeInfo>('desktop_auth_employee'))
     },
     async begin(platform: 'dingtalk' | 'wecom'): Promise<LoginQr | null> {
       if (!isTauri())
@@ -110,39 +107,42 @@ export const auth = defineStore({
     async request<T>(path: string, options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown } = {}): Promise<T> {
       if (!isTauri())
         throw new Error('DESKTOP_AUTH_NATIVE_REQUIRED')
-      return invoke<T>('desktop_auth_request', {
+      const current = revision
+      return sessionResult(current, invoke<T>('desktop_auth_request', {
         method: options.method ?? 'GET',
         path,
         body: options.body ?? null,
-      }).catch(handleSessionError)
+      }))
     },
     async accessToken(): Promise<string> {
       if (!isTauri())
         throw new Error('DESKTOP_AUTH_NATIVE_REQUIRED')
-      return invoke<string>('desktop_auth_access_token').catch(handleSessionError)
+      const current = revision
+      return sessionResult(current, invoke<string>('desktop_auth_access_token'))
     },
     async installEmployeeSkill(skillName: string): Promise<void> {
       if (!isTauri())
         throw new Error('DESKTOP_AUTH_NATIVE_REQUIRED')
       const current = revision
-      await invoke<void>('desktop_install_employee_skill', { skillName }).catch(error => handleSessionError(error, current))
-      if (current !== revision)
-        throw new Error('DESKTOP_AUTH_SESSION_MISSING')
+      return sessionResult(current, invoke<void>('desktop_install_employee_skill', { skillName }))
     },
     async updateEmployeeSkill(skillName: string, expectedVersion: string, installedVersion: string | null): Promise<string> {
       if (!isTauri())
         throw new Error('DESKTOP_AUTH_NATIVE_REQUIRED')
       const current = revision
-      const version = await invoke<string>('desktop_update_employee_skill', { skillName, expectedVersion, installedVersion })
-        .catch(error => handleSessionError(error, current))
-      if (current !== revision)
-        throw new Error('DESKTOP_AUTH_SESSION_MISSING')
-      return version
+      return sessionResult(current, invoke<string>('desktop_update_employee_skill', { skillName, expectedVersion, installedVersion }))
     },
   },
 })
 
-function handleSessionError(error: unknown, current = revision): never {
+async function sessionResult<T>(current: number, pending: Promise<T>): Promise<T> {
+  const result = await pending.catch(error => handleSessionError(error, current))
+  if (current !== revision)
+    throw new Error('DESKTOP_AUTH_SESSION_MISSING')
+  return result
+}
+
+function handleSessionError(error: unknown, current: number): never {
   const message = String(error)
   if (current === revision && (message === 'DESKTOP_AUTH_SESSION_MISSING' || message.startsWith('DESKTOP_AUTH_VAULT_')))
     auth.session = null

@@ -1764,8 +1764,14 @@ pub fn builder() -> tauri::Builder<ElectronRuntime> {
             crate::desktop::autostart::init(&app_handle)?;
             crate::config::detect_first_install(&app_handle);
             let endpoint = crate::config::get_store_dat_setting(&app_handle).auth_api_base_url();
+            let auth_events = app_handle.clone();
             app_handle.manage(std::sync::Arc::new(
-                crate::service::auth::AuthService::with_endpoint(endpoint),
+                crate::service::auth::AuthService::with_endpoint(endpoint)
+                    .with_session_events(move |event, id| {
+                        if let Err(error) = auth_events.emit(event, id) {
+                            log::warn!("DESKTOP_AUTH_EVENT_FAILED: {event}: {error}");
+                        }
+                    }),
             ));
             crate::service::update::prune_cached_installers(&app_handle);
             crate::desktop::window_effects::disable_native_transparency_once(&app_handle);

@@ -28,6 +28,7 @@ pub struct AuthService {
     pending: Mutex<HashMap<String, PendingLogin>>,
     tokens: Mutex<Option<TokenSession>>,
     next_id: AtomicU64,
+    on_session_event: Box<dyn Fn(&'static str, u64) + Send + Sync>,
     invalidated: AtomicBool,
     endpoint: Option<String>,
     vault: Arc<dyn CredentialVault>,
@@ -42,6 +43,14 @@ impl Default for AuthService {
 }
 
 impl AuthService {
+    pub(crate) fn with_session_events(
+        mut self,
+        notify: impl Fn(&'static str, u64) + Send + Sync + 'static,
+    ) -> Self {
+        self.on_session_event = Box::new(notify);
+        self
+    }
+
     pub fn with_endpoint(endpoint: String) -> Self {
         let endpoint = if cfg!(debug_assertions) {
             endpoint
@@ -61,6 +70,7 @@ impl AuthService {
             pending: Mutex::new(HashMap::new()),
             tokens: Mutex::new(None),
             next_id: AtomicU64::new(0),
+            on_session_event: Box::new(|_, _| {}),
             invalidated: AtomicBool::new(false),
             endpoint: Some(endpoint),
             model_backend: Mutex::new(None),
@@ -119,6 +129,7 @@ impl CredentialVault for SystemVault {
     }
 }
 
+#[derive(Default)]
 struct PendingLogin {
     id: u64,
     nonce: String,
@@ -150,6 +161,8 @@ struct SavedTokens {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthSession {
+    #[serde(skip)]
+    login_id: u64,
     pub employee_number: String,
     pub employee_name: String,
     pub expires_at: u64,
@@ -314,13 +327,18 @@ impl AuthService {
     }
 
     async fn read_secret<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, String> {
-        self.vault
-            .access(key.into(), VaultAction::Read)
-            .await?
-            .map(|bytes| {
-                serde_json::from_slice(&bytes).map_err(|_| "DESKTOP_AUTH_VAULT_INVALID".into())
-            })
-            .transpose()
+        let Some(bytes) = self.vault.access(key.into(), VaultAction::Read).await? else {
+            return Ok(None);
+        };
+        serde_json::from_slice(&bytes).map_err(|_| "DESKTOP_AUTH_VAULT_INVALID".into())
+    }
+
+    async fn delete_secret(&self, key: &str) -> Result<(), String> {
+        if let Err(error) = self.vault.access(key.into(), VaultAction::Delete).await {
+            let _ = self.save_secret(key, &Value::Null).await;
+            return Err(error);
+        }
+        Ok(())
     }
 
     async fn save_secret<T: Serialize + Sync>(&self, key: &str, value: &T) -> Result<(), String> {
@@ -351,22 +369,19 @@ impl AuthService {
         if !matches!(platform, "dingtalk" | "wecom") {
             return Err("DESKTOP_AUTH_REQUEST_INVALID".into());
         }
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-        {
+        let id = {
             let mut pending = self.pending.lock().await;
-            pending.remove(owner);
-            self.vault
-                .access(format!("pending:{owner}"), VaultAction::Delete)
-                .await?;
+            self.clear_ticket(&mut pending, owner).await?;
+            let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
             pending.insert(
                 owner.into(),
                 PendingLogin {
                     id,
-                    nonce: String::new(),
-                    claiming: false,
+                    ..Default::default()
                 },
             );
-        }
+            id
+        };
         let result = async {
             let response = self
                 .post("/desktop/api/begin", json!({ "platform": platform }))
@@ -435,40 +450,37 @@ impl AuthService {
 
     pub async fn cancel(&self, owner: &str) -> Result<(), String> {
         let mut pending = self.pending.lock().await;
+        self.clear_ticket(&mut pending, owner).await
+    }
+
+    async fn clear_ticket(
+        &self,
+        pending: &mut HashMap<String, PendingLogin>,
+        owner: &str,
+    ) -> Result<(), String> {
+        if let Some(ticket) = pending.get_mut(owner) {
+            *ticket = PendingLogin::default();
+        }
+        self.delete_secret(&format!("pending:{owner}")).await?;
         pending.remove(owner);
-        self.vault
-            .access(format!("pending:{owner}"), VaultAction::Delete)
-            .await?;
         Ok(())
     }
 
     pub async fn logout(&self) -> Result<u64, String> {
         let mut tokens = self.tokens.lock().await;
+        self.clear_credentials(&mut tokens).await?;
+        Ok(self.next_id.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    async fn clear_credentials(&self, tokens: &mut Option<TokenSession>) -> Result<(), String> {
         let mut pending = self.pending.lock().await;
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         self.invalidated.store(true, Ordering::Relaxed);
         *tokens = None;
-        for ticket in pending.values_mut() {
-            ticket.id = 0;
-            ticket.nonce.clear();
-            ticket.claiming = false;
-        }
-        let mut result = self
-            .vault
-            .access("session".into(), VaultAction::Delete)
-            .await
-            .map(|_| id);
+        let mut result = self.delete_secret("session").await;
         let owners: Vec<_> = pending.keys().cloned().collect();
         for owner in owners {
-            match self
-                .vault
-                .access(format!("pending:{owner}"), VaultAction::Delete)
-                .await
-            {
-                Ok(_) => {
-                    pending.remove(&owner);
-                }
-                Err(error) => result = Err(error),
+            if let Err(error) = self.clear_ticket(&mut pending, &owner).await {
+                result = Err(error);
             }
         }
         result
@@ -516,28 +528,20 @@ impl AuthService {
         };
         ticket.claiming = false;
         match result {
-            Ok(Some(tokens)) => {
+            Ok(Some(mut tokens)) => {
+                self.clear_ticket(&mut pending, owner).await?;
+                tokens.public.login_id = login_id;
                 let session = tokens.public.clone();
+                self.persist(&mut tokens).await?;
                 *stored_tokens = Some(tokens);
-                pending.remove(owner);
-                self.persist(
-                    stored_tokens
-                        .as_mut()
-                        .ok_or("DESKTOP_AUTH_SESSION_MISSING")?,
-                )
-                .await?;
                 self.invalidated.store(false, Ordering::Relaxed);
-                self.vault
-                    .access(format!("pending:{owner}"), VaultAction::Delete)
-                    .await?;
+                let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+                (self.on_session_event)("desktop-auth-logged-in", id);
                 Ok(ClaimResult::Authenticated { session })
             }
             Ok(None) => Ok(ClaimResult::Pending),
             Err(error) => {
-                pending.remove(owner);
-                self.vault
-                    .access(format!("pending:{owner}"), VaultAction::Delete)
-                    .await?;
+                self.clear_ticket(&mut pending, owner).await?;
                 if error == "DESKTOP_AUTH_EXPIRED" {
                     return Ok(ClaimResult::Expired);
                 }
@@ -546,9 +550,16 @@ impl AuthService {
         }
     }
 
+    async fn invalidate_session(&self, tokens: &mut Option<TokenSession>) -> Result<(), String> {
+        let result = self.clear_credentials(tokens).await;
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        (self.on_session_event)("desktop-auth-logged-out", id);
+        result
+    }
+
     async fn current(
         &self,
-        rejected: Option<&str>,
+        rejected: Option<(u64, &str)>,
     ) -> Result<Option<(AuthSession, String)>, String> {
         let mut tokens = self.tokens.lock().await;
         if tokens.is_none() && self.invalidated.load(Ordering::Relaxed) {
@@ -562,16 +573,15 @@ impl AuthService {
         let Some(stored) = tokens.as_mut() else {
             return Ok(None);
         };
+        if rejected.is_some_and(|(id, _)| id != stored.public.login_id) {
+            return Ok(None);
+        }
         if stored.refresh_expires <= Instant::now() {
-            self.invalidated.store(true, Ordering::Relaxed);
-            *tokens = None;
-            self.vault
-                .access("session".into(), VaultAction::Delete)
-                .await?;
+            self.invalidate_session(&mut tokens).await?;
             return Ok(None);
         }
         self.persist(stored).await?;
-        let force = rejected.is_some_and(|token| token == stored.data.access_token);
+        let force = rejected.is_some_and(|(_, token)| token == stored.data.access_token);
         if force || stored.expires <= Instant::now() + Duration::from_secs(30) {
             let response = self
                 .post(
@@ -582,16 +592,13 @@ impl AuthService {
             if response.status() == StatusCode::BAD_REQUEST {
                 let error: Value = read_json(response).await?;
                 if error.get("error").and_then(Value::as_str) == Some("invalid_grant") {
-                    self.invalidated.store(true, Ordering::Relaxed);
-                    *tokens = None;
-                    self.vault
-                        .access("session".into(), VaultAction::Delete)
-                        .await?;
+                    self.invalidate_session(&mut tokens).await?;
                     return Ok(None);
                 }
             } else if response.status() == StatusCode::OK {
-                *tokens = Some(TokenSession::new(read_json(response).await?)?);
-                let stored = tokens.as_mut().ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
+                let mut renewed = TokenSession::new(read_json(response).await?)?;
+                renewed.public.login_id = stored.public.login_id;
+                *stored = renewed;
                 self.persist(stored).await?;
                 return Ok(Some((
                     stored.public.clone(),
@@ -727,6 +734,35 @@ impl AuthService {
         Ok(())
     }
 
+    async fn with_authorization<F: Future<Output = Result<Response, String>> + Send>(
+        &self,
+        send: impl Fn(String) -> F,
+    ) -> Result<Response, String> {
+        let (session, token) = self
+            .current(None)
+            .await?
+            .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
+        let response = send(token.clone()).await?;
+        if response.status() != StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        let (_, retry) = self
+            .current(Some((session.login_id, &token)))
+            .await?
+            .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
+        let response = send(retry.clone()).await?;
+        if response.status() != StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        let mut tokens = self.tokens.lock().await;
+        if tokens.as_ref().is_some_and(|current| {
+            current.public.login_id == session.login_id && current.data.access_token == retry
+        }) {
+            self.invalidate_session(&mut tokens).await?;
+        }
+        Err("DESKTOP_AUTH_SESSION_MISSING".into())
+    }
+
     async fn send_authorized(
         &self,
         method: Method,
@@ -734,31 +770,11 @@ impl AuthService {
         body: &Value,
     ) -> Result<Response, String> {
         self.validate_api_path(path)?;
-        let mut token = self.access_token().await?;
-        let mut response = self.send(method.clone(), path, body, Some(&token)).await?;
-        if response.status() == StatusCode::UNAUTHORIZED {
-            token = self
-                .current(Some(&token))
-                .await?
-                .map(|(_, token)| token)
-                .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
-            response = self.send(method, path, body, Some(&token)).await?;
-            if response.status() == StatusCode::UNAUTHORIZED {
-                let mut tokens = self.tokens.lock().await;
-                if tokens
-                    .as_ref()
-                    .is_some_and(|current| current.data.access_token == token)
-                {
-                    self.invalidated.store(true, Ordering::Relaxed);
-                    *tokens = None;
-                    self.vault
-                        .access("session".into(), VaultAction::Delete)
-                        .await?;
-                }
-                return Err("DESKTOP_AUTH_SESSION_MISSING".into());
-            }
-        }
-        Ok(response)
+        self.with_authorization(|token| {
+            let method = method.clone();
+            async move { self.send(method, path, body, Some(&token)).await }
+        })
+        .await
     }
 
     pub async fn request(&self, method: &str, path: &str, body: Value) -> Result<Value, String> {
@@ -879,34 +895,13 @@ impl AuthService {
         body: Vec<u8>,
     ) -> Result<Value, String> {
         self.validate_api_path(path)?;
-        let mut token = self.access_token().await?;
-        let mut response = self
-            .send_upload(path, file_name, content_type, &body, &token)
+        let body = body.as_slice();
+        let response = self
+            .with_authorization(|token| async move {
+                self.send_upload(path, file_name, content_type, body, &token)
+                    .await
+            })
             .await?;
-        if response.status() == StatusCode::UNAUTHORIZED {
-            token = self
-                .current(Some(&token))
-                .await?
-                .map(|(_, token)| token)
-                .ok_or("DESKTOP_AUTH_SESSION_MISSING")?;
-            response = self
-                .send_upload(path, file_name, content_type, &body, &token)
-                .await?;
-            if response.status() == StatusCode::UNAUTHORIZED {
-                let mut tokens = self.tokens.lock().await;
-                if tokens
-                    .as_ref()
-                    .is_some_and(|current| current.data.access_token == token)
-                {
-                    self.invalidated.store(true, Ordering::Relaxed);
-                    *tokens = None;
-                    self.vault
-                        .access("session".into(), VaultAction::Delete)
-                        .await?;
-                }
-                return Err("DESKTOP_AUTH_SESSION_MISSING".into());
-            }
-        }
         if !response.status().is_success() {
             return Err(format!("DESKTOP_AUTH_HTTP_{}", response.status().as_u16()));
         }
@@ -953,6 +948,7 @@ impl TokenSession {
             refresh_expires: now + Duration::from_secs(data.refresh_expires_in),
             refresh_expires_at: wall_clock + data.refresh_expires_in * 1000,
             public: AuthSession {
+                login_id: 0,
                 employee_number: data.employee_number.clone(),
                 employee_name: data.employee_name.clone(),
                 expires_at: wall_clock + data.expires_in * 1000,
@@ -1319,6 +1315,44 @@ mod tests {
         assert!(headers[4]
             .to_lowercase()
             .contains("authorization: bearer access-two"));
+    }
+
+    #[tokio::test]
+    async fn model_backend_notifies_windows_once_when_refresh_is_revoked() {
+        let mut server = backend(
+            vec![
+                (200, ticket()),
+                (200, token("access-one", "refresh-one")),
+                (401, json!({})),
+                (400, json!({"error":"invalid_grant"})),
+            ],
+            None,
+        )
+        .await;
+        let (send, mut events) = tokio::sync::mpsc::unbounded_channel();
+        Arc::get_mut(&mut server.auth).unwrap().on_session_event =
+            Box::new(move |event, id| send.send((event, id)).unwrap());
+        authenticated(&server).await;
+        let url = model_url(&server).await;
+        let client = Client::builder().no_proxy().build().unwrap();
+        for _ in 0..2 {
+            let response = client
+                .get(format!("{url}/api/model-provider/config"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        }
+        assert!(server.auth.session().await.unwrap().is_none());
+        assert!(server.vault.values.lock().await.is_empty());
+        let login = events.try_recv().expect("missing sign-in notification");
+        let logout = events
+            .try_recv()
+            .expect("missing session invalidation notification");
+        assert_eq!(login.0, "desktop-auth-logged-in");
+        assert_eq!(logout.0, "desktop-auth-logged-out");
+        assert!(logout.1 > login.1);
+        assert!(events.try_recv().is_err());
     }
 
     #[tokio::test]
@@ -2007,7 +2041,34 @@ mod tests {
             server.auth.claim("main", ticket.login_id).await.unwrap(),
             ClaimResult::Cancelled
         ));
+        assert!(restarted(&server).session().await.unwrap().is_none());
+        assert!(server
+            .auth
+            .read_secret::<PendingSecret>("pending:main")
+            .await
+            .unwrap()
+            .is_none());
         server.vault.fail_delete.store(false, Ordering::Relaxed);
+        server.auth.logout().await.unwrap();
+        assert!(server.vault.values.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn logout_retries_ticket_cleanup_after_cancel_while_vault_was_locked() {
+        let server = backend(vec![(200, ticket())], None).await;
+        let qr = server.auth.begin("main", "wecom").await.unwrap().unwrap();
+        server.vault.fail_delete.store(true, Ordering::Relaxed);
+        server.vault.fail_write.store(true, Ordering::Relaxed);
+        assert_eq!(
+            server.auth.cancel("main").await.unwrap_err(),
+            "DESKTOP_AUTH_VAULT_UNAVAILABLE"
+        );
+        assert!(matches!(
+            server.auth.claim("main", qr.login_id).await.unwrap(),
+            ClaimResult::Cancelled
+        ));
+        server.vault.fail_delete.store(false, Ordering::Relaxed);
+        server.vault.fail_write.store(false, Ordering::Relaxed);
         server.auth.logout().await.unwrap();
         assert!(server.vault.values.lock().await.is_empty());
     }
@@ -2311,6 +2372,7 @@ mod tests {
             vec![
                 (200, ticket()),
                 (200, token("access", "refresh")),
+                (200, ticket()),
                 (400, json!({"error":"invalid_grant"})),
             ],
             None,
@@ -2323,12 +2385,15 @@ mod tests {
             .unwrap()
             .unwrap();
         server.auth.claim("main", qr.login_id).await.unwrap();
+        server.auth.begin("other", "wecom").await.unwrap();
         expire_access(&server).await;
         assert_eq!(
             server.auth.access_token().await.unwrap_err(),
             "DESKTOP_AUTH_SESSION_MISSING"
         );
         assert!(server.auth.session().await.unwrap().is_none());
+        assert!(server.auth.pending.lock().await.is_empty());
+        assert!(server.vault.values.lock().await.is_empty());
     }
 
     #[tokio::test]
@@ -2558,6 +2623,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn late_401_does_not_retry_employee_request_with_another_login() {
+        let gate = Arc::new(Notify::new());
+        let server = backend(vec![(401, json!({}))], Some(gate.clone())).await;
+        let first =
+            TokenSession::new(serde_json::from_value(token("first", "old")).unwrap()).unwrap();
+        *server.auth.tokens.lock().await = Some(first);
+        let auth = server.auth.clone();
+        let pending = tokio::spawn(async move { auth.employee().await });
+        request_count(&server, 1).await;
+        server.auth.logout().await.unwrap();
+        let second = backend(vec![(200, ticket()), (200, token("second", "new"))], None).await;
+        authenticated(&second).await;
+        *server.auth.tokens.lock().await = second.auth.tokens.lock().await.take();
+        gate.notify_one();
+        assert_eq!(
+            pending.await.unwrap().err().unwrap(),
+            "DESKTOP_AUTH_SESSION_MISSING"
+        );
+        assert_eq!(server.auth.access_token().await.unwrap(), "second");
+    }
+
+    #[tokio::test]
     async fn second_401_clears_credentials_without_an_infinite_retry() {
         let server = backend(
             vec![
@@ -2618,9 +2705,10 @@ mod tests {
         )
         .await;
         authenticated(&server).await;
+        let id = server.auth.session().await.unwrap().unwrap().login_id;
         let (first, second) = tokio::join!(
-            server.auth.current(Some("access-one")),
-            server.auth.current(Some("access-one"))
+            server.auth.current(Some((id, "access-one"))),
+            server.auth.current(Some((id, "access-one")))
         );
         assert_eq!(first.unwrap().unwrap().1, "access-two");
         assert_eq!(second.unwrap().unwrap().1, "access-two");
@@ -2682,11 +2770,18 @@ mod tests {
         .await;
         authenticated(&server).await;
         server.vault.fail_delete.store(true, Ordering::Relaxed);
+        let id = server.auth.session().await.unwrap().unwrap().login_id;
         assert_eq!(
-            server.auth.current(Some("access")).await.err().unwrap(),
+            server
+                .auth
+                .current(Some((id, "access")))
+                .await
+                .err()
+                .unwrap(),
             "DESKTOP_AUTH_VAULT_UNAVAILABLE"
         );
         assert!(server.auth.session().await.unwrap().is_none());
+        assert!(restarted(&server).session().await.unwrap().is_none());
         assert_eq!(
             server.auth.access_token().await.unwrap_err(),
             "DESKTOP_AUTH_SESSION_MISSING"

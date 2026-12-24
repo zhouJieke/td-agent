@@ -1,9 +1,9 @@
 import type { EmployeeInfo, SessionId, SessionListState } from 'dsh-tauri/client'
 import type { ReactElement } from 'react'
 import type { SelectorHook } from '../types/selector'
-import { cn, emit, If, uniq, useAsyncState, useStore } from 'dsh-tauri/client'
+import { cn, emit, If, uniq, useAsyncState, useListen, useStore } from 'dsh-tauri/client'
 import { useState } from 'react'
-import { DESKTOP_UPDATE_OPEN_EVENT } from '../../../../builtin-plugin-tauri/src/shared/constants'
+import { DESKTOP_AUTH_LOGGED_IN_EVENT, DESKTOP_AUTH_LOGGED_OUT_EVENT, DESKTOP_UPDATE_OPEN_EVENT } from '../../../../builtin-plugin-tauri/src/shared/constants'
 import { Button } from '../components/button'
 import { ArrowDownToLine, ArrowRightFromSquare, Gear, Person } from '../components/icons'
 import { SlotOutlet } from '../components/official'
@@ -32,7 +32,18 @@ function isMainViewRetained(session: RetainedSessionLike): boolean {
   return (session.retainedBy?.mainView ?? 0) > 0
 }
 
-export function SettingsTrigger({ wide, useSessions, getEmployee, signOut }: SettingsTriggerProps): ReactElement {
+export function SettingsTrigger(props: SettingsTriggerProps): ReactElement {
+  const [session, setSession] = useState({ id: 0, signedIn: true })
+  function updateSession(id: number, signedIn: boolean) {
+    if (Number.isSafeInteger(id))
+      setSession(current => id > current.id ? { id, signedIn } : current)
+  }
+  useListen<number>(DESKTOP_AUTH_LOGGED_IN_EVENT, ({ payload }) => updateSession(payload, true))
+  useListen<number>(DESKTOP_AUTH_LOGGED_OUT_EVENT, ({ payload }) => updateSession(payload, false))
+  return <SettingsRow key={session.id} {...props} getEmployee={session.signedIn ? props.getEmployee : undefined} />
+}
+
+function SettingsRow({ wide, useSessions, getEmployee, signOut }: SettingsTriggerProps): ReactElement {
   const { open, launcherShortcut } = useStore(store.settings)
   const { onboarding } = useStore(store.sections)
   const { status: desktopUpdate } = useStore(store.desktopUpdate)

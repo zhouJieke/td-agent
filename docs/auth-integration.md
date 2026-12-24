@@ -25,7 +25,7 @@ DSH_AUTH_API_BASE_URL=http://bcw-test.jinmit.com pnpm tauri dev
 3. 桌面端每两秒通过 Rust `POST /desktop/api/claim`，JSON `{nonce, claimKey}`。202 继续等待；200 保存令牌并从同一返回值读取工号和姓名，进入工作台；410 提示“登录已过期，请重试”并自动重新 begin，同时保留“重新获取二维码”按钮供用户手动刷新。网络失败停止领取，用户手动重试。二维码 5 分钟有效期和授权成功后 2 分钟领取窗口由服务端判定；客户端以 410 为准，不用本地硬截止时间提前丢弃有效票据。
 4. 重新生成或退出登录页时取消旧票据。进行中的旧请求晚返回也不能恢复旧二维码或旧登录状态；同一票据不并发领取。
 5. 应用启动时从系统凭据库恢复登录态；access token 过期或将在 30 秒内过期时，Rust 调用 `POST /desktop/api/refresh`，JSON `{refreshToken}`。工作台运行期间每 15 秒检查到期时间，提前静默续期；任何鉴权业务请求也会先检查有效期。
-6. 业务接口使用 `auth.request()`，由 Rust 添加 Bearer token。收到 401 时强制刷新并最多重试一次；并发 401 根据被拒 token 合并刷新。重试仍为 401 或刷新返回 `invalid_grant` 时删除持久凭据并回到登录页；不会无限重试。仅允许请求配置域名的 `/api/` 路径，禁止外部地址和跨域重定向。
+6. 业务接口由 Rust 添加 Bearer token。收到 401 时仅在同一次登录内刷新并最多重试一次；并发 401 根据被拒 token 合并刷新。刷新令牌过期、刷新返回 `invalid_grant` 或重试仍为 401 时，Rust 清除当前凭据并通过 `desktop-auth-logged-out` 通知所有窗口回到扫码页。模型配置代理和文件上传也走这套流程。仅允许请求配置域名的 `/api/` 路径，禁止外部地址和跨域重定向。
 7. 每次刷新先保存新 refresh token 再向调用者返回成功。系统凭据库写入失败时明确报错，当前进程保留新令牌并重试保存，不再次提交旧 refresh token。网络或服务错误保留凭据供重试；若服务端已经轮换但响应丢失，恢复能力取决于后端，不能承诺这种情况下仍免扫码。
 
 `claimKey` 和 access/refresh token 通过 `keyring` 存储在系统凭据库：macOS Keychain、Windows Credential Manager、Linux Secret Service。系统凭据库不可用时不降级到明文文件或 Web Storage。开发版、发布版和不同登录域名使用不同的凭据命名空间；临时 claimKey 在取消、过期或领取成功后删除。
@@ -40,9 +40,11 @@ import { auth } from '@/store/modules/auth'
 const result = await auth.request<MyResponse>('/api/your-endpoint')
 ```
 
-右下角设置菜单展开时，通过专用命令 `desktop_auth_employee` 由 Rust 携带 Bearer token 请求 `GET /api/employee/me`。仅接受 `{"code":0,"msg":null,"data":{"employeeNumber":"TD000001","employeeName":"张三"}}` 形式的成功信封，向界面返回工号和姓名；菜单不再使用占位用户名，也不回退显示 token 中可能过时的姓名。请求失败显示重试入口，仍可退出登录；401 复用现有的刷新并最多重试一次流程。
+侧栏首次加载和收到扫码成功事件 `desktop-auth-logged-in` 时，通过专用命令 `desktop_auth_employee` 由 Rust 携带 Bearer token 请求 `GET /api/employee/me`。仅接受 `{"code":0,"msg":null,"data":{"employeeNumber":"TD000001","employeeName":"张三"}}` 形式的成功信封，向界面返回工号和姓名。切换账号后不沿用旧请求的结果，也不回退显示 token 中可能过时的姓名。请求失败显示重试入口，仍可退出登录。
 
-“退出登录”调用 `desktop_auth_logout`，清除 Rust 内存、系统凭据库中的 access/refresh token 与待领取 claimKey，并通过 `desktop-auth-logged-out` 通知所有窗口清除员工状态、回到扫码页。重复通知按递增标识去重，不会取消退出后新生成的二维码；退出前发出的领取和用户信息请求晚返回也不能恢复旧账号。系统凭据库拒绝删除时显示错误并允许重试，不会报告退出成功。
+手动退出和登录失效都会清除内存、系统凭据库中的 access/refresh token 与所有窗口待领取的 claimKey。`desktop-auth-logged-out` 通知各窗口清除员工状态、回到扫码页。重复通知按递增标识去重，不会取消退出后新生成的二维码；前端会丢弃旧账号迟到的令牌和业务响应。
+
+系统凭据库拒绝删除时，应用尝试用空值覆盖旧凭据，重启时将空值视为未登录。手动退出仍会提示删除失败，可在解锁后重试。若删除和覆盖都被拒绝，旧凭据可能仍在系统中，需在重启前重新退出。
 
 这里实现的是本机退出；当前没有提供服务端令牌撤销接口，不宣称撤销其它设备或服务端已签发的 token。用户的本地工作区、会话与文件不删除。
 

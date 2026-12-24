@@ -106,6 +106,13 @@ describe('桌面钉钉扫码登录', () => {
     expect(screen.queryByTestId('running-harness')).toBeNull()
     expect(auth.session).toBeNull()
     expect(auth.logoutId).toBe(10)
+    for (const provider of ['dingtalk', 'wecom']) {
+      const icon = screen.getByRole('tab', { name: `login.${provider}` }).querySelector('img')!
+      expect(icon.src).toMatch(/^data:image\/svg\+xml[;,]/)
+      const data = icon.src.slice(icon.src.indexOf(',') + 1)
+      const svg = icon.src.includes(';base64,') ? atob(data) : decodeURIComponent(data)
+      expect(new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('svg path')).not.toBeNull()
+    }
   })
 
   it('企微用 qrcode 原样编码后端 authUrl，不加载远程二维码页面', async () => {

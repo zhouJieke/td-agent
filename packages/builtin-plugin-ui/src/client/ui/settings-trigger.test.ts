@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { store } from '../store'
 import { SettingsTrigger } from './settings-trigger'
 
-const mocks = vi.hoisted(() => ({ emit: vi.fn() }))
+const mocks = vi.hoisted(() => ({ emit: vi.fn(), listeners: new Map<string, (event: { payload: number }) => void>() }))
 
 vi.mock('dsh-tauri/client', async () => ({
   emit: mocks.emit,
+  useListen: (event: string, handler: (event: { payload: number }) => void) => mocks.listeners.set(event, handler),
   ...await import('../../../../builtin-plugin-tauri/src/client/modules/reause'),
   ...await import('../../../../builtin-plugin-tauri/src/client/modules/valtio-define'),
   ...await import('../../../../builtin-plugin-tauri/src/client/modules/lodash-es'),
@@ -46,10 +47,38 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  mocks.listeners.clear()
   vi.restoreAllMocks()
 })
 
 describe('侧栏账号与快捷操作', () => {
+  it('退出后不重载工作台，重新扫码时显示新账号的员工姓名', async () => {
+    const getEmployee = vi.fn().mockResolvedValueOnce(employee).mockResolvedValueOnce({ employeeNumber: 'TD000002', employeeName: '李四' })
+    const signOut = vi.fn().mockResolvedValue(undefined)
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions, getEmployee, signOut }))
+    await screen.findByRole('group', { name: '张三' })
+    fireEvent.click(screen.getByRole('button', { name: 'logout' }))
+    await screen.findByRole('group', { name: 'account' })
+    act(() => mocks.listeners.get('desktop-auth-logged-in')?.({ payload: 3 }))
+    await screen.findByRole('group', { name: '李四' })
+    expect(screen.queryByText('张三')).toBeNull()
+    expect(getEmployee).toHaveBeenCalledTimes(2)
+  })
+
+  it('自动退出后忽略旧员工请求和延迟到达的退出事件', async () => {
+    const previous = Promise.withResolvers<typeof employee>()
+    const getEmployee = vi.fn().mockReturnValueOnce(previous.promise).mockResolvedValueOnce({ employeeNumber: 'TD000002', employeeName: '李四' })
+    render(createElement(SettingsTrigger, { wide: true, useSessions: selectSessions, getEmployee }))
+    await waitFor(() => expect(getEmployee).toHaveBeenCalledTimes(1))
+    act(() => mocks.listeners.get('desktop-auth-logged-out')!({ payload: 2 }))
+    act(() => mocks.listeners.get('desktop-auth-logged-in')!({ payload: 3 }))
+    await screen.findByRole('group', { name: '李四' })
+    await act(async () => previous.resolve(employee))
+    act(() => mocks.listeners.get('desktop-auth-logged-out')!({ payload: 2 }))
+    expect(screen.getByRole('group', { name: '李四' }).textContent).toContain('李四')
+    expect(getEmployee).toHaveBeenCalledTimes(2)
+  })
+
   it.each([true, false])('新版本下载图标在宽侧栏=%s 时位于设置入口之前，点击打开更新窗口', async (wide) => {
     render(createElement(SettingsTrigger, { wide, useSessions: selectSessions }))
     expect(screen.queryByRole('button', { name: 'downloadApplicationUpdate' })).toBeNull()

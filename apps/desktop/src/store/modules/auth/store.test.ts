@@ -186,6 +186,29 @@ describe('桌面登录状态', () => {
     expect(auth.session).toBeNull()
   })
 
+  it.each(['request', 'accessToken'])('退出后丢弃上一账号迟到的 %s 成功结果', async (operation) => {
+    auth.session = session
+    const pending = Promise.withResolvers<string>()
+    ipc.invoke.mockReturnValueOnce(pending.promise)
+    const request = operation === 'request' ? auth.request('/api/private') : auth.accessToken()
+    auth.completeLogout(12)
+    pending.resolve('old-account-result')
+    await expect(request).rejects.toThrow('DESKTOP_AUTH_SESSION_MISSING')
+  })
+
+  it.each(['request', 'accessToken'])('重新登录后忽略上一账号迟到的 %s 失效响应', async (operation) => {
+    auth.session = session
+    const pending = Promise.withResolvers<string>()
+    ipc.invoke.mockReturnValueOnce(pending.promise)
+    const request = operation === 'request' ? auth.request('/api/private') : auth.accessToken()
+    const result = expect(request).rejects.toBe('DESKTOP_AUTH_SESSION_MISSING')
+    auth.completeLogout(12)
+    auth.session = { ...session, employeeName: '李四', employeeNumber: 'TD000002' }
+    pending.reject('DESKTOP_AUTH_SESSION_MISSING')
+    await result
+    expect(auth.session?.employeeName).toBe('李四')
+  })
+
   it('鉴权业务提交把 JSON 载荷交给 Rust', async () => {
     ipc.invoke.mockResolvedValueOnce({ saved: true })
     await expect(auth.request('/api/private', { method: 'POST', body: { name: 'demo' } })).resolves.toEqual({ saved: true })

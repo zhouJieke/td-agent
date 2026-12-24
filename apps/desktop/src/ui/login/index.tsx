@@ -15,7 +15,18 @@ import { useListen } from '@/hooks/use-listen'
 import { auth } from '@/store/modules/auth'
 import { BackendEnvironmentSwitch } from '@/ui/config/components/backend-environment'
 import { toast } from '@/utils/toast'
+import { DESKTOP_AUTH_LOGGED_OUT_EVENT } from '../../../../../packages/builtin-plugin-tauri/src/shared/constants'
+import brandSvg from '../../../public/favicon.svg?raw'
+import dingTalkSvg from '../../../public/login/dingtalk.svg?raw'
+import weComSvg from '../../../public/login/wecom.svg?raw'
 import './login.css'
+
+function svgUrl(svg: string) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+const brandIcon = svgUrl(brandSvg)
+const providerIcons = { dingtalk: svgUrl(dingTalkSvg), wecom: svgUrl(weComSvg) }
 
 const providerStyles = tv({
   slots: {
@@ -43,8 +54,8 @@ export function DesktopEntry() {
   }, 15_000, { immediate: false })
   const showWorkspace = workspaceReady && session !== null
 
-  useListen<number>('desktop-auth-logged-out', ({ payload }) => {
-    if (!Number.isSafeInteger(payload) || payload <= 0)
+  useListen<number>(DESKTOP_AUTH_LOGGED_OUT_EVENT, ({ payload }) => {
+    if (!Number.isSafeInteger(payload) || payload <= auth.logoutId)
       return
     auth.completeLogout(payload)
     setWorkspaceReady(false)
@@ -97,7 +108,7 @@ export function Login({ onContinue }: { onContinue: () => void }) {
       if (!ticket)
         throw new Error('DESKTOP_AUTH_SESSION_MISSING')
       const svg = await QRCode.toString(ticket.authUrl, { type: 'svg', margin: 4, errorCorrectionLevel: 'M' })
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+      return svgUrl(svg)
     },
     enabled: ticket !== null,
     gcTime: 0,
@@ -179,7 +190,7 @@ export function Login({ onContinue }: { onContinue: () => void }) {
       </If>
       <header className="login-header">
         <div className="login-brand">
-          <img src="/favicon.svg" alt="" width="32" height="32" />
+          <img src={brandIcon} alt="" width="32" height="32" />
           <span>{t('app.name')}</span>
           <span className="login-desktop-label">{t('login.desktop')}</span>
         </div>
@@ -254,7 +265,7 @@ export function Login({ onContinue }: { onContinue: () => void }) {
                 <span className="login-preview-greeting">{t('login.preview_greeting')}</span>
                 <div className="login-preview-prompt">{t('login.preview_prompt')}</div>
                 <div className="login-preview-response">
-                  <img src="/favicon.svg" alt="" width="22" height="22" />
+                  <img src={brandIcon} alt="" width="22" height="22" />
                   <div>
                     <strong>{t('login.preview_reply')}</strong>
                     <span className="login-preview-line" />
@@ -314,7 +325,7 @@ export function Login({ onContinue }: { onContinue: () => void }) {
                     document.getElementById(`login-tab-${next}`)?.focus()
                   }}
                 >
-                  <span className={styles.mark()}><img src={`/login/${item}.svg`} alt="" width="20" height="20" /></span>
+                  <span className={styles.mark()}><img src={providerIcons[item]} alt="" width="20" height="20" /></span>
                   {t(`login.${item}`)}
                 </button>
               )
