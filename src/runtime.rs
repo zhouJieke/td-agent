@@ -2074,6 +2074,14 @@ impl ElectronRuntime {
       // messages here; Electron owns its own process, so nothing else pumps them.
       pump_thread_messages();
       #[cfg(target_os = "macos")]
+      if crate::platform::macos_loop::take_reopen() {
+        let has_visible_windows = self.context.windows.borrow().values().any(|window| {
+          self.context.ipc.call(rpc::Geometry { window_id: window.serial })
+            .is_ok_and(|geometry| geometry.visible)
+        });
+        callback(RunEvent::Reopen { has_visible_windows });
+      }
+      #[cfg(target_os = "macos")]
       if let Err(error) = self.menu_mirror.borrow_mut().sync(&self.context.ipc) {
         eprintln!("[electron] application menu mirror failed: {error}");
       }

@@ -83,6 +83,16 @@ fn main() {
       NSApplicationActivationPolicy::Accessory,
       "host must not create a second Dock entry"
     );
+    let delegate = app.delegate().expect("宿主必须保留重新打开事件的委托");
+    assert!(!macos_loop::take_reopen());
+    for visible in [false, true] {
+      let handled: bool = unsafe {
+        msg_send![&*delegate, applicationShouldHandleReopen: &*app, hasVisibleWindows: visible]
+      };
+      assert!(!handled, "宿主不应恢复自身窗口");
+      assert!(macos_loop::take_reopen(), "重新打开请求必须等待运行时消费");
+      assert!(!macos_loop::take_reopen(), "重新打开请求只能消费一次");
+    }
 
     for value in 1..=3 {
       let event = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
