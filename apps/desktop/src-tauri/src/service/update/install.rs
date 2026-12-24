@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use futures_util::StreamExt;
 use tauri::{Emitter, Manager};
+#[cfg(not(target_os = "macos"))]
 use tauri_plugin_opener::OpenerExt;
 
 use crate::config;
@@ -709,8 +710,20 @@ fn ensure_within_updates_dir(
 
 pub(super) struct PreparedInstaller {
     staged: tempfile::TempPath,
+    #[cfg(target_os = "macos")]
+    macos: super::macos::PreparedUpdate,
+    #[cfg(target_os = "macos")]
+    restart: bool,
     #[cfg(target_os = "linux")]
     running_appimage: Option<PathBuf>,
+}
+
+#[cfg(target_os = "macos")]
+impl PreparedInstaller {
+    pub(super) fn without_restart(mut self) -> Self {
+        self.restart = false;
+        self
+    }
 }
 
 /// 校验缓存并准备系统处理器或 AppImage 替换所需的临时文件，完成后才停服。
@@ -763,8 +776,24 @@ pub(super) fn prepare_installer(
         }
     };
     let staged = stage_verified_installer(&canonical, &digest, &staging_dir)?;
+    #[cfg(target_os = "macos")]
+    let macos = {
+        if canonical.extension() != Some(std::ffi::OsStr::new("dmg")) {
+            return Err("UPDATE_MEDIA_UNSUPPORTED: automatic macOS installation requires a DMG".into());
+        }
+        let version = canonical
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(installer_file_version)
+            .ok_or("UPDATE_VERSION_REJECTED: installer filename has no stable version")?;
+        super::macos::prepare(staged.as_ref(), &version.to_string(), &app_handle.config().identifier)?
+    };
     Ok(PreparedInstaller {
         staged,
+        #[cfg(target_os = "macos")]
+        macos,
+        #[cfg(target_os = "macos")]
+        restart: true,
         #[cfg(target_os = "linux")]
         running_appimage,
     })
@@ -1124,43 +1153,52 @@ pub(super) fn open_installer_now(
     installer: PreparedInstaller,
 ) -> Result<(), String> {
     log::info!("Opening desktop installer: {}", installer.staged.display());
-    // Linux：AppImage 自带运行时，直接执行；xdg-open 依赖桌面注册的 MIME
-    // 处理器，COSMIC 等未注册的环境会静默失败（open::that_detached 只检查
-    // 进程是否 spawn 成功，看不到 xdg-open 的退出码）。
-    #[cfg(target_os = "linux")]
-    if let Some(running) = installer.running_appimage {
-        replace_running_appimage(&running, installer.staged)?;
-        std::process::Command::new(&running)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("UPDATE_OPEN: {e}"))?;
-        return Ok(());
+    #[cfg(target_os = "macos")]
+    {
+        installer
+            .macos
+            .start(installer.restart, &updates_dir(app_handle)?)
     }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Linux：AppImage 自带运行时，直接执行；xdg-open 依赖桌面注册的 MIME
+        // 处理器，COSMIC 等未注册的环境会静默失败（open::that_detached 只检查
+        // 进程是否 spawn 成功，看不到 xdg-open 的退出码）。
+        #[cfg(target_os = "linux")]
+        if let Some(running) = installer.running_appimage {
+            replace_running_appimage(&running, installer.staged)?;
+            std::process::Command::new(&running)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(|e| format!("UPDATE_OPEN: {e}"))?;
+            return Ok(());
+        }
 
-    // .deb/.rpm 仍交给系统默认处理器（软件中心 / 包管理器），但由本进程启动，
-    // 让处理器有活着的父进程，否则其提权按钮会被 pkexec 的孤儿检查拒绝
-    // （issue #865）。处理器解析失败时退回 opener 的分离式交接：至少能打开。
-    // 处理器可能在本进程退出后读取文件；更新检查会按保留期清理成功交付的副本。
-    let handoff = installer
-        .staged
-        .keep()
-        .map_err(|e| format!("UPDATE_FILE: {e}"))?;
-    #[cfg(target_os = "linux")]
-    match open_with_system_handler(&handoff) {
-        Ok(()) => return Ok(()),
-        Err(error) => log::warn!("UPDATE_OPEN: system handler launch failed: {error}"),
-    }
+        // .deb/.rpm 仍交给系统默认处理器（软件中心 / 包管理器），但由本进程启动，
+        // 让处理器有活着的父进程，否则其提权按钮会被 pkexec 的孤儿检查拒绝
+        // （issue #865）。处理器解析失败时退回 opener 的分离式交接：至少能打开。
+        // 处理器可能在本进程退出后读取文件；更新检查会按保留期清理成功交付的副本。
+        let handoff = installer
+            .staged
+            .keep()
+            .map_err(|e| format!("UPDATE_FILE: {e}"))?;
+        #[cfg(target_os = "linux")]
+        match open_with_system_handler(&handoff) {
+            Ok(()) => return Ok(()),
+            Err(error) => log::warn!("UPDATE_OPEN: system handler launch failed: {error}"),
+        }
 
-    let result = app_handle
-        .opener()
-        .open_path(handoff.to_string_lossy(), None::<&str>)
-        .map_err(|e| format!("UPDATE_OPEN: {e}"));
-    if result.is_err() {
-        let _ = std::fs::remove_file(handoff);
+        let result = app_handle
+            .opener()
+            .open_path(handoff.to_string_lossy(), None::<&str>)
+            .map_err(|e| format!("UPDATE_OPEN: {e}"));
+        if result.is_err() {
+            let _ = std::fs::remove_file(handoff);
+        }
+        result
     }
-    result
 }
 
 /// 打开安装包：交给系统默认处理器（Windows 会触发 UAC 执行安装器）。
@@ -1190,6 +1228,9 @@ pub async fn open_installer(app_handle: &AppHandle, path: String) -> Result<(), 
     open_installer_now(app_handle, installer)?;
     // 安装包已交给系统 → 清除「待安装」标记，避免退出应用时重复拉起安装器。
     super::pending::set(app_handle, None);
+
+    #[cfg(target_os = "macos")]
+    app_handle.exit(0);
 
     // Linux AppImage 安装包就是新版本本体，且与当前实例共用单实例 D-Bus 锁：
     // 当前实例不退出时，新进程会转发激活后立即退出（表现为「打开安装包」无效）。

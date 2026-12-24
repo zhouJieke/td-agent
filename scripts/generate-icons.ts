@@ -8,7 +8,6 @@ const app = join(root, 'apps/desktop')
 const cli = join(root, 'node_modules/@tauri-apps/cli/tauri.js')
 const work = join(root, '.temp/desktop-icons')
 const source = join(root, 'assets/brand-logo.png')
-const nativeSource = join(root, 'assets/notification-logo.svg')
 const image = `data:image/png;base64,${readFileSync(source).toString('base64')}`
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024"><image width="1024" height="1024" xlink:href="${image}"/></svg>\n`
 const macos = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024"><image x="64" y="64" width="896" height="896" xlink:href="${image}"/></svg>\n`
@@ -48,7 +47,7 @@ const desktop = join(work, 'desktop')
 const mac = join(work, 'macos')
 const ui = join(work, 'ui')
 const monochrome = join(work, 'tray')
-generate(nativeSource, desktop)
+generate(source, desktop)
 generate(join(root, 'assets/macos.svg'), mac)
 generate(source, ui, [96, 256, 432, 512, 1024])
 generate(join(root, 'assets/macos-tray.svg'), monochrome, [96, 256])

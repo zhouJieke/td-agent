@@ -80,6 +80,24 @@ ${StrLoc}
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
 
+!macro MigrateProductShortcut directory previousName
+  !insertmacro IsShortcutTarget "${directory}\${previousName}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 != 1
+  ${AndIf} $OldMainBinaryName != ""
+    !insertmacro IsShortcutTarget "${directory}\${previousName}.lnk" "$INSTDIR\$OldMainBinaryName"
+    Pop $0
+  ${EndIf}
+  ${If} $0 = 1
+    ClearErrors
+    CreateShortcut "${directory}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${IfNot} ${Errors}
+      !insertmacro SetLnkAppUserModelId "${directory}\${PRODUCTNAME}.lnk"
+      Delete "${directory}\${previousName}.lnk"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macroundef CheckIfAppIsRunning
 !macro CheckIfAppIsRunning executablePath productName
   !define DSH_PROCESS_COMMAND `& { $$ErrorActionPreference='Stop'; $$hostPath=$$env:DSH_INSTALL_HOST; $$runtimePath=$$env:DSH_INSTALL_RUNTIME; $$targets=@(Get-CimInstance Win32_Process | Where-Object { $$file=$$_.ExecutablePath; $$file -and ($$file -ieq $$hostPath -or ([IO.Path]::GetDirectoryName($$file) -ieq $$runtimePath -and [IO.Path]::GetExtension($$file) -ieq '.exe')) }); if ($$env:DSH_INSTALL_STOP -ne '1') { if ($$targets.Count) { exit 10 }; exit 0 }; foreach ($$target in $$targets) { $$process=Get-Process -Id $$target.ProcessId -ErrorAction SilentlyContinue; if ($$process -and !$$process.HasExited -and [Math]::Abs(($$process.StartTime.ToUniversalTime()-$$target.CreationDate.ToUniversalTime()).TotalMilliseconds) -lt 1) { & $$env:SystemRoot\System32\taskkill.exe /PID $$process.Id /F >$$null 2>&1; if (!$$process.WaitForExit(5000)) { exit 1 } } }; exit 0 }`
@@ -804,6 +822,19 @@ Section Install
     WriteRegStr SHCTX "${UNINSTKEY}" "HelpLink" "${HOMEPAGE}"
   !endif
 
+  !if "${BUNDLEID}" == "dsh-tauri"
+    !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
+    !insertmacro MigrateProductShortcut "$SMPROGRAMS\$AppStartMenuFolder" "Deepseek Harness Desktop"
+    !insertmacro MigrateProductShortcut "$SMPROGRAMS" "Deepseek Harness Desktop"
+    !insertmacro MigrateProductShortcut "$DESKTOP" "Deepseek Harness Desktop"
+    !insertmacro MigrateProductShortcut "$SMPROGRAMS\$AppStartMenuFolder" "同小达"
+    !insertmacro MigrateProductShortcut "$SMPROGRAMS" "同小达"
+    !insertmacro MigrateProductShortcut "$DESKTOP" "同小达"
+    !insertmacro MigrateProductShortcut "$SMPROGRAMS\$AppStartMenuFolder" "Td-Agent"
+    !insertmacro MigrateProductShortcut "$SMPROGRAMS" "Td-Agent"
+    !insertmacro MigrateProductShortcut "$DESKTOP" "Td-Agent"
+  !endif
+
   ; Create start menu shortcut
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     Call CreateOrUpdateStartMenuShortcut
@@ -1042,18 +1073,6 @@ Function un.SkipIfPassive
 FunctionEnd
 
 Function CreateOrUpdateStartMenuShortcut
-  !if "${REGISTRYPRODUCTNAME}" != "${PRODUCTNAME}"
-    !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${REGISTRYPRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-    Pop $0
-    ${If} $0 = 1
-      Rename "$SMPROGRAMS\$AppStartMenuFolder\${REGISTRYPRODUCTNAME}.lnk" "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk"
-    ${EndIf}
-    !insertmacro IsShortcutTarget "$SMPROGRAMS\${REGISTRYPRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-    Pop $0
-    ${If} $0 = 1
-      Rename "$SMPROGRAMS\${REGISTRYPRODUCTNAME}.lnk" "$SMPROGRAMS\${PRODUCTNAME}.lnk"
-    ${EndIf}
-  !endif
   StrCpy $R0 0
 
   !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\$OldMainBinaryName"
@@ -1094,13 +1113,6 @@ Function CreateOrUpdateStartMenuShortcut
 FunctionEnd
 
 Function CreateOrUpdateDesktopShortcut
-  !if "${REGISTRYPRODUCTNAME}" != "${PRODUCTNAME}"
-    !insertmacro IsShortcutTarget "$DESKTOP\${REGISTRYPRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-    Pop $0
-    ${If} $0 = 1
-      Rename "$DESKTOP\${REGISTRYPRODUCTNAME}.lnk" "$DESKTOP\${PRODUCTNAME}.lnk"
-    ${EndIf}
-  !endif
   !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\$OldMainBinaryName"
   Pop $0
   ${If} $0 = 1

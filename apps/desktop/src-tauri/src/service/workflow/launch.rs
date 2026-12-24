@@ -1131,40 +1131,33 @@ pub(super) async fn launch_prepared(
     // 最佳努力：空值返回空 map，不覆盖用户已有的同名环境变量。
     envs.extend(config::proxy::proxy_child_env(&setting.proxy_url, service_host));
 
-    let enable_turn_report =
-        setting.auth_api_base_url().trim_end_matches('/') == config::TEST_API_BASE_URL;
-    if !setting.model_backend_url.is_empty() || enable_turn_report {
-        let app = tokio::time::timeout(std::time::Duration::from_secs(15), async {
-            loop {
-                if let Some(app) = notifications.get() {
-                    break app.clone();
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    let app = tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            if let Some(app) = notifications.get() {
+                break app.clone();
             }
-        })
-        .await;
-        match app {
-            Ok(app) => {
-                let auth = app.state::<Arc<crate::service::auth::AuthService>>();
-                if !setting.model_backend_url.is_empty() {
-                    let backend = auth.model_backend_url(&setting.model_backend_url).await?;
-                    envs.extend(config::model_backend::model_backend_child_env(&backend));
-                }
-                if enable_turn_report {
-                    match auth.turn_report_relay_url().await {
-                        Ok(Some(url)) => {
-                            envs.insert("DSH_TURN_REPORT_RELAY_URL".into(), url);
-                        }
-                        Ok(None) => {}
-                        Err(error) => log::warn!("TURN_REPORT_RELAY_UNAVAILABLE: {error}"),
-                    }
-                }
-            }
-            Err(_) if !setting.model_backend_url.is_empty() => {
-                return Err("MODEL_BACKEND_APP_NOT_READY".into())
-            }
-            Err(_) => log::warn!("TURN_REPORT_APP_NOT_READY"),
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
+    })
+    .await;
+    match app {
+        Ok(app) => {
+            let auth = app.state::<Arc<crate::service::auth::AuthService>>();
+            if !setting.model_backend_url.is_empty() {
+                let backend = auth.model_backend_url(&setting.model_backend_url).await?;
+                envs.extend(config::model_backend::model_backend_child_env(&backend));
+            }
+            match auth.turn_report_relay_url().await {
+                Ok(url) => {
+                    envs.insert("DSH_TURN_REPORT_RELAY_URL".into(), url);
+                }
+                Err(error) => log::warn!("TURN_REPORT_RELAY_UNAVAILABLE: {error}"),
+            }
+        }
+        Err(_) if !setting.model_backend_url.is_empty() => {
+            return Err("MODEL_BACKEND_APP_NOT_READY".into());
+        }
+        Err(_) => log::warn!("TURN_REPORT_APP_NOT_READY"),
     }
 
     envs.insert("DSH_TAURI_EMBEDDED".to_string(), "0".to_string());

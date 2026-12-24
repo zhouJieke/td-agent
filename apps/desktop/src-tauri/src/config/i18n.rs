@@ -299,6 +299,8 @@ fn pick(key: &str, lang: Lang) -> String {
         "menu.task_manager" => ("任务管理器", "Task Manager", "작업 관리자", "Диспетчер задач", "مدير المهام"),
         "menu.run_logs" => ("运行日志", "Run Logs", "실행 로그", "Журналы запуска", "سجلات التشغيل"),
         "menu.check_update" => ("检查更新", "Check for Updates", "업데이트 확인", "Проверить обновления", "التحقق من التحديثات"),
+        "update.install_failed_title" => ("应用更新失败", "Application update failed", "앱 업데이트 실패", "Ошибка обновления приложения", "فشل تحديث التطبيق"),
+        "update.install_failed_message" => ("应用更新未完成，请重新打开应用后重试。错误详情：", "The update did not finish. Reopen the application and try again. Details:", "업데이트를 완료하지 못했습니다. 앱을 다시 열고 재시도하세요. 오류:", "Обновление не завершено. Откройте приложение и повторите попытку. Подробности:", "لم يكتمل التحديث. أعد فتح التطبيق وحاول مجدداً. التفاصيل:"),
         "menu.restart" => ("重启 Harness", "Restart Harness", "Harness 다시 시작", "Перезапустить Harness", "إعادة تشغيل Harness"),
         "menu.edit" => ("编辑", "Edit", "편집", "Правка", "تحرير"),
         "menu.undo" => ("撤销", "Undo", "실행 취소", "Отменить", "تراجع"),

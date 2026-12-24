@@ -6,7 +6,8 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesktopUpdateDialog } from './update'
 
-const { desktopUpdater } = vi.hoisted(() => ({
+const { platform, desktopUpdater } = vi.hoisted(() => ({
+  platform: { isMac: false },
   desktopUpdater: {
     updateInfo: null as null | { currentVersion: string, version: string, tag: string, downloaded: boolean, path: string },
     downloading: false,
@@ -21,6 +22,11 @@ const { desktopUpdater } = vi.hoisted(() => ({
 }))
 
 vi.mock('@/store', () => ({ store: { desktopUpdater } }))
+vi.mock('@/utils/window-frame', () => ({
+  get IS_MACOS() {
+    return platform.isMac
+  },
+}))
 vi.mock('valtio-define', () => ({ useStore: (value: unknown) => value }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -46,6 +52,7 @@ function openDialog(checkOnOpen = false) {
 }
 
 beforeEach(() => {
+  platform.isMac = false
   vi.useFakeTimers({ shouldAdvanceTime: true })
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   desktopUpdater.updateInfo = {
@@ -99,6 +106,18 @@ describe('desktop update dialog', () => {
     openDialog()
     expect(await screen.findByRole('button', { name: 'update.open_installer' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'update.download' })).toBeNull()
+  })
+
+  it('offers installation and restart for a downloaded macOS update', async () => {
+    platform.isMac = true
+    desktopUpdater.updateInfo!.downloaded = true
+    desktopUpdater.downloadAndOpen.mockResolvedValue(true)
+    openDialog()
+    expect(await screen.findByText('update.macos_install_hint')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'update.open_installer' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'update.install_restart' }))
+    await vi.waitFor(() => expect(desktopUpdater.downloadAndOpen).toHaveBeenCalledExactlyOnceWith())
+    await vi.waitFor(() => expect(screen.queryByTestId('dsh-desktop-update-dialog')).toBeNull())
   })
 
   it('closes after an existing installer is opened successfully', async () => {

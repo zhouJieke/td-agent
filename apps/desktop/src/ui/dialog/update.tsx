@@ -9,6 +9,7 @@ import { If } from 'react-if-lite'
 import { useStore } from 'valtio-define'
 import { Info } from '@/components/info'
 import { store } from '@/store'
+import { IS_MACOS } from '@/utils/window-frame'
 
 export interface DesktopUpdateDialogProps extends PropsWithOverlays {
   checkOnOpen?: boolean
@@ -46,6 +47,11 @@ export function DesktopUpdateDialog(props: DesktopUpdateDialogProps) {
     primaryLabel = t('update.retry')
   if (updateInfo?.downloaded)
     primaryLabel = t('update.open_installer')
+  if (updateInfo?.downloaded && IS_MACOS)
+    primaryLabel = t('update.install_restart')
+  let installHint = t('update.install_hint')
+  if (IS_MACOS)
+    installHint = t('update.macos_install_hint')
   let checkFailure = t('update.check_failed')
   if (String(check.error).includes('UPDATE_CHANNEL_UNSUPPORTED'))
     checkFailure = t('update.unsupported')
@@ -92,7 +98,7 @@ export function DesktopUpdateDialog(props: DesktopUpdateDialogProps) {
                 <div className="space-y-1.5">
                   <Info term={t('ui.current_version')}>{updateInfo?.currentVersion}</Info>
                   <Info term={t('update.new_version_label')}>{updateInfo?.version}</Info>
-                  <Description className="block text-xs">{t('update.install_hint')}</Description>
+                  <Description className="block text-xs">{installHint}</Description>
                   <If cond={updateInfo?.downloaded}>
                     <Description className="block text-xs">{t('update.desktop_downloaded')}</Description>
                   </If>

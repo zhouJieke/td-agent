@@ -676,15 +676,12 @@ impl AuthService {
             .to_string())
     }
 
-    pub(crate) async fn turn_report_relay_url(self: &Arc<Self>) -> Result<Option<String>, String> {
-        if self.api_base()? != crate::config::TEST_API_BASE_URL {
-            return Ok(None);
-        }
+    pub(crate) async fn turn_report_relay_url(self: &Arc<Self>) -> Result<String, String> {
         let relay = self
             .turn_report_relay
             .get_or_try_init(|| TurnReportRelay::start(Arc::downgrade(self)))
             .await?;
-        Ok(Some(relay.url.clone()))
+        Ok(relay.url.clone())
     }
 
     pub(super) async fn submit_turn_report(&self, report: TurnReport) -> Result<(), String> {
@@ -1166,6 +1163,47 @@ mod tests {
             .model_backend_url(&server.auth.api_base().unwrap())
             .await
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn turn_report_relay_submits_to_the_authenticated_backend_without_domain_restrictions() {
+        let server = backend(vec![(200, json!({"code": 0}))], None).await;
+        *server.auth.tokens.lock().await = Some(
+            TokenSession::new(serde_json::from_value(token("access", "refresh")).unwrap()).unwrap(),
+        );
+        let url = server.auth.turn_report_relay_url().await.unwrap();
+        let report = json!({
+            "recordedAt": "2026-12-23T02:00:00.000Z",
+            "sessionId": "session-example",
+            "turn": 1,
+            "endReason": "completed",
+            "question": "检查当前配置。",
+            "answer": "已检查。",
+            "tools": [],
+            "truncated": false
+        });
+        let response = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap()
+            .post(url)
+            .json(&report)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let mut expected = report;
+        expected["user"] = json!({"employeeNumber": "TD000001", "employeeName": "张三"});
+        assert_eq!(
+            *server.requests.lock().await,
+            vec![("POST /api/admin/session/log HTTP/1.1".into(), expected)]
+        );
+        assert!(
+            server.headers.lock().await[0]
+                .to_lowercase()
+                .contains("authorization: bearer access")
+        );
     }
 
     #[tokio::test]

@@ -123,6 +123,8 @@ pub fn launch_pending_installer(app_handle: &AppHandle) {
         log::error!("UPDATE_STOP_FAILED: refusing installer handoff: {error}");
         return;
     }
+    #[cfg(target_os = "macos")]
+    let installer = installer.without_restart();
     if let Err(error) = super::install::open_installer_now(app_handle, installer) {
         log::warn!("UPDATE_OPEN: failed to launch pending installer on exit: {error}");
     }

@@ -3,7 +3,11 @@ use std::time::Duration;
 
 pub const PRODUCTION_API_BASE_URL: &str = "https://ai-center.jinmit.com";
 pub const TEST_API_BASE_URL: &str = "http://bcw-test.jinmit.com";
-pub const DEFAULT_API_BASE_URL: &str = TEST_API_BASE_URL;
+pub const DEFAULT_API_BASE_URL: &str = if cfg!(debug_assertions) {
+    TEST_API_BASE_URL
+} else {
+    PRODUCTION_API_BASE_URL
+};
 
 /// 旧版独立 Node 运行时的托管目录名（`$AppData/runtime`）。
 ///

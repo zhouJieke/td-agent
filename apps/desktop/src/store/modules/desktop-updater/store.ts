@@ -8,6 +8,7 @@ import { listen } from '@tauri-apps/api/event'
 import i18next from 'i18next'
 import { defineStore } from 'valtio-define'
 import { toast } from '@/utils/toast'
+import { IS_MACOS } from '@/utils/window-frame'
 import { setting } from '../setting'
 
 let checkTask: Promise<DesktopUpdateInfo | null> | null = null
@@ -147,7 +148,10 @@ export const desktopUpdater = defineStore({
         this.openingInstaller = true
         try {
           await invoke('open_desktop_installer', { path })
-          toast(i18next.t('update.desktop_opened'), {
+          let message = 'update.desktop_opened'
+          if (IS_MACOS)
+            message = 'update.macos_installing'
+          toast(i18next.t(message), {
             variant: 'default',
             placement: 'bottom end',
           })
@@ -162,7 +166,14 @@ export const desktopUpdater = defineStore({
           const error = err instanceof Error ? err.message : String(err)
           if (current?.path === path && /^(?:UPDATE_CACHE_UNVERIFIED|UPDATE_NOT_FOUND):/.test(error))
             this.updateInfo = { ...current, downloaded: false }
-          toast(i18next.t('update.desktop_open_failed'), {
+          let message = 'update.desktop_open_failed'
+          if (IS_MACOS)
+            message = 'update.macos_install_failed'
+          if (error.startsWith('UPDATE_INSTALL_LOCATION:') || error.startsWith('UPDATE_INSTALL_PERMISSION:'))
+            message = 'update.macos_install_location'
+          if (error.startsWith('UPDATE_SIGNATURE_INVALID:') || error.startsWith('UPDATE_NOTARIZATION_INVALID:'))
+            message = 'update.signature_failed'
+          toast(i18next.t(message), {
             variant: 'danger',
             placement: 'bottom end',
           })

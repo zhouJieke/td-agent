@@ -1,5 +1,7 @@
 mod about;
 mod install;
+#[cfg(target_os = "macos")]
+mod macos;
 mod meta;
 mod pending;
 pub(crate) mod version;
@@ -10,6 +12,8 @@ pub use about::{about, DesktopAboutInfo};
 pub use install::{check, download, open_installer, DesktopDownloadProgress, DesktopUpdateInfo};
 pub use pending::launch_pending_installer;
 pub(crate) use pending::installer_path as pending_installer_path;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::run_helper as run_macos_update_helper;
 
 /// 应用启动时的安装包缓存维护：按当前版本回收旧安装包、超期/超额交接副本与
 /// 强杀残留的下载半成品。

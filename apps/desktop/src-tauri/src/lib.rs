@@ -10,6 +10,11 @@ mod logger;
 mod service;
 mod utils;
 
+#[cfg(target_os = "macos")]
+pub fn run_macos_update_helper() -> Option<Result<(), String>> {
+    service::update::run_macos_update_helper()
+}
+
 /// 对显式给定的核心安装目录施加全套 dsh 补丁（`--patch-core <dir>` 的入口）。
 ///
 /// E2E 的插件 L2 直接起 `dsh web`，不经过桌面端启动路径；没有这一步，被测核心就缺少

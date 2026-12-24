@@ -2,6 +2,7 @@ import type { DesktopUpdateInfo } from './types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  isMac: false,
   invoke: vi.fn(),
   listen: vi.fn(),
   toast: Object.assign(vi.fn(), { close: vi.fn(), update: vi.fn() }),
@@ -11,6 +12,11 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
 vi.mock('i18next', () => ({ default: { t: (key: string) => key } }))
 vi.mock('@/utils/toast', () => ({ toast: mocks.toast }))
+vi.mock('@/utils/window-frame', () => ({
+  get IS_MACOS() {
+    return mocks.isMac
+  },
+}))
 
 const UPDATE: DesktopUpdateInfo = {
   version: '0.22.4',
@@ -26,6 +32,7 @@ const UPDATE: DesktopUpdateInfo = {
 let desktopUpdater: (typeof import('./store'))['desktopUpdater']
 
 beforeEach(async () => {
+  mocks.isMac = false
   vi.resetModules()
   mocks.invoke.mockReset()
   mocks.listen.mockReset().mockResolvedValue(() => {})
@@ -50,6 +57,37 @@ function deferred<T>() {
 }
 
 describe('desktop updater operation coordination', () => {
+  it('reports macOS installation handoff without claiming the update has finished', async () => {
+    mocks.isMac = true
+    desktopUpdater.updateInfo = UPDATE
+    mocks.invoke.mockResolvedValue(undefined)
+    await expect(desktopUpdater.downloadAndOpen()).resolves.toBe(true)
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('open_desktop_installer', { path: UPDATE.path })
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith('update.macos_installing', {
+      variant: 'default',
+      placement: 'bottom end',
+    })
+  })
+
+  it.each([
+    ['UPDATE_INSTALL_PERMISSION: read-only parent', 'update.macos_install_location'],
+    ['UPDATE_INSTALL_LOCATION: translocated', 'update.macos_install_location'],
+    ['UPDATE_SIGNATURE_INVALID: wrong signer', 'update.signature_failed'],
+    ['UPDATE_NOTARIZATION_INVALID: rejected', 'update.signature_failed'],
+    ['UPDATE_INSTALL_START: helper exited', 'update.macos_install_failed'],
+  ])('keeps the macOS update retryable after %s', async (error, message) => {
+    mocks.isMac = true
+    desktopUpdater.updateInfo = UPDATE
+    mocks.invoke.mockRejectedValue(error)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(desktopUpdater.downloadAndOpen()).resolves.toBe(false)
+    expect(desktopUpdater.updateInfo).toEqual(UPDATE)
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(message, {
+      variant: 'danger',
+      placement: 'bottom end',
+    })
+  })
+
   it('shares the final update result while a check is already in flight', async () => {
     const pending = deferred<DesktopUpdateInfo | null>()
     const stale = { ...UPDATE, version: '0.22.2', tag: 'v0.22.2' }

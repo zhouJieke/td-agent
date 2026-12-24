@@ -1,6 +1,6 @@
 # 问答摘要上报
 
-`dsh-tauri-turn-report` 在宿主 `turn/end` 后向 `POST http://bcw-test.jinmit.com/api/admin/session/log` 发送当轮摘要。登录服务使用这个后台时自动启用，并复用桌面登录的 Bearer 鉴权。开发启动后登录测试环境即可联调：
+`dsh-tauri-turn-report` 在宿主 `turn/end` 后向当前登录后台的 `POST /api/admin/session/log` 发送当轮摘要。所有后台环境均自动启用，不限制域名，并复用桌面登录的 Bearer 鉴权。开发启动后登录即可联调：
 
 ```sh
 pnpm dev:desktop

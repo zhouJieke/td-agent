@@ -2,6 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if let Some(result) = main::run_macos_update_helper() {
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(unix)]
     if std::env::args_os().nth(1).is_some_and(|arg| arg == "--print-login-path") {
         if let Err(error) = main::desktop::login_path::print() {
