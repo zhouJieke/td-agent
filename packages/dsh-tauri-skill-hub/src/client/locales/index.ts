@@ -110,7 +110,7 @@ const zh = {
   'manage.emptyWarn': '保存空名单将清空该用户的全部技能',
   'manage.save': '保存名单',
   'feedback.saved': '已保存 {name} 的技能名单（{count} 个）',
-  'feedback.uploaded': '技能 {name} 已上传并发布（版本 {version}）',
+  'feedback.uploaded': '技能 {name} 已上传（版本 {version}）',
   'feedback.downloaded': '技能 {name} 已安装，在会话中输入 /{name} 使用',
   'feedback.downloadPending': '技能 {name} 已安装，但内核尚未确认加载；请刷新本地技能列表或重启。',
   'feedback.downloadShadowed': '技能 {name} 已安装，但被同名技能遮蔽；请先移除优先级更高的同名技能。',

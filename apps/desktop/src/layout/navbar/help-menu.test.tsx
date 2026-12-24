@@ -54,10 +54,11 @@ afterAll(() => {
   Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent })
 })
 
-it('不显示帮助，运行菜单只提供外观', async () => {
+it('不显示帮助，运行菜单提供外观与重启', async () => {
   render(<Navbar />)
   expect(screen.queryByTestId('dsh-navbar-menu-help')).toBeNull()
   fireEvent.click(screen.getByTestId('dsh-navbar-menu-config'))
   expect(await screen.findByTestId('dsh-navbar-item-appearance')).toBeTruthy()
-  expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+  expect(screen.getByTestId('dsh-navbar-item-application-restart')).toBeTruthy()
+  expect(screen.getAllByRole('menuitem')).toHaveLength(2)
 })

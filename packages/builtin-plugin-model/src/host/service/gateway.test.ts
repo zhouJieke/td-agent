@@ -133,6 +133,8 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
   await Promise.all(httpServers.splice(0).map(http => new Promise<void>(resolve => http.close(() => resolve()))))
   rmSync(home, { recursive: true, force: true })
   delete process.env.DSH_HOME
@@ -357,6 +359,73 @@ describe('gateway.sync', () => {
 })
 
 describe('gateway.start', () => {
+  it('retries a failed load after one minute and restores the normal refresh interval on recovery', async () => {
+    vi.useFakeTimers()
+    const fetchModel = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 503 }))
+      .mockImplementation(async () => Response.json({ models: [{ id: 'recovered-model' }] }))
+    vi.stubGlobal('fetch', fetchModel)
+    process.env.DSH_MODEL_BACKEND_URL = 'https://gateway.example.com'
+    bindHost()
+    const stop = gateway.start()
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(gateway.peek()).toMatchObject({ models: 0, error: expect.stringContaining('answered 503') })
+      await vi.advanceTimersByTimeAsync(59_999)
+      expect(fetchModel).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fetchModel).toHaveBeenCalledTimes(2)
+      expect(gateway.peek()).toMatchObject({ provisioned: true, models: 1 })
+      expect(gateway.peek().error).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(899_999)
+      expect(fetchModel).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(fetchModel).toHaveBeenCalledTimes(3)
+    }
+    finally {
+      stop()
+    }
+  })
+
+  it('keeps retrying each minute while model requests fail', async () => {
+    vi.useFakeTimers()
+    const fetchModel = vi.fn(async () => new Response('{}', { status: 503 }))
+    vi.stubGlobal('fetch', fetchModel)
+    process.env.DSH_MODEL_BACKEND_URL = 'https://gateway.example.com'
+    bindHost()
+    const stop = gateway.start()
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchModel).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fetchModel).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fetchModel).toHaveBeenCalledTimes(3)
+      expect(gateway.peek()).toMatchObject({ models: 0, error: expect.stringContaining('answered 503') })
+    }
+    finally {
+      stop()
+    }
+  })
+
+  it('cancels pending model retries when the gateway stops', async () => {
+    vi.useFakeTimers()
+    const fetchModel = vi.fn(async () => new Response('{}', { status: 503 }))
+    vi.stubGlobal('fetch', fetchModel)
+    process.env.DSH_MODEL_BACKEND_URL = 'https://gateway.example.com'
+    bindHost()
+    const stop = gateway.start()
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchModel).toHaveBeenCalledTimes(1)
+    }
+    finally {
+      stop()
+    }
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect(fetchModel).toHaveBeenCalledTimes(1)
+  })
+
   it('provisions the cached grant before the backend is reachable again', async () => {
     const dead = await listen([], 500)
     seedCache(dead)

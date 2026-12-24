@@ -1,20 +1,22 @@
 # 桌面端钉钉扫码登录（方式 B）
 
-开发版登录与模型后台默认请求 `http://bcw-test.jinmit.com`，发布版默认请求正式环境 `https://ai-center.jinmit.com`。旧测试模型地址 `http://192.168.0.225:8099` 及未明确选择环境的旧默认模型地址会迁移到对应构建的默认地址；发布版也会将未明确选择测试环境的旧测试模型地址迁移到正式环境。界面中主动选择的环境仍会保留。所有登录网络请求均由 Rust 发起，不经过浏览器 fetch、Vite 代理或 Cookie 会话。
+开发版登录默认请求 `http://bcw-test.jinmit.com`，保留开发环境切换能力。发布版固定请求正式环境 `https://ai-center.jinmit.com`，忽略本机保存的环境选择与 `DSH_AUTH_API_BASE_URL`。所有登录网络请求均由 Rust 发起，不经过浏览器 fetch、Vite 代理或 Cookie 会话。
 
 登录页保留“钉钉 / 企业微信”切换，默认展示钉钉。切换时按所选平台调用 `begin(platform)`，两平台均使用 `qrcode` 原样编码后端 `authUrl`，不加载远程授权页 iframe。
 
 项目根目录 `.cargo/config.toml` 已配置 rsproxy 的 Cargo 稀疏镜像，`pnpm tauri dev` 启动的 Cargo 会自动使用该配置，无需额外传入临时 `--config` 参数；配置仅作用于本项目。
 
-仅开发构建（Rust `debug_assertions` 开启）在登录页右上角和设置页显示“后端环境”入口，可切换正式／测试环境。正式构建隐藏入口，原生切换命令返回 `BACKEND_ENVIRONMENT_DEV_ONLY`，在退出登录、保存配置或重启之前拒绝执行。正式地址为 `https://ai-center.jinmit.com`，测试地址为 `http://bcw-test.jinmit.com`。选择后点击“切换并重启”，应用会清除当前登录态、同步保存登录与模型后台地址，再重启应用；请先保存工作。
+仅开发构建（Rust `debug_assertions` 开启）在登录页右上角和设置页显示“后端环境”入口，可切换正式／测试环境。正式构建隐藏入口，原生切换命令返回 `BACKEND_ENVIRONMENT_DEV_ONLY`，在退出登录、保存配置或重启之前拒绝执行。正式地址为 `https://ai-center.jinmit.com`，测试地址为 `http://bcw-test.jinmit.com`。选择后点击“切换并重启”，应用会清除当前登录态、保存所选登录环境，再重启应用；请先保存工作。
 
-界面选择持久化后优先于 `DSH_AUTH_API_BASE_URL`。尚未在界面选择环境时，仍可通过进程环境变量指定自定义登录域名：
+仅开发版支持本机环境选择和 `DSH_AUTH_API_BASE_URL`：已保存的界面选择优先；尚未选择环境时，可通过进程环境变量指定自定义登录域名：
 
 ```sh
 DSH_AUTH_API_BASE_URL=http://bcw-test.jinmit.com pnpm tauri dev
 ```
 
 仅修改 `.env` 不会修改已经启动的 Rust 进程。切换环境不修改 OSS 更新源；系统凭据仍按登录域名隔离。
+
+开发版和发布版均固定从 `https://ai-center.jinmit.com/api/model-provider/config` 读取模型清单，忽略旧版的 `model_backend_url` 和本机环境变量 `DSH_MODEL_BACKEND_URL`；缓存及后台下发的 `baseURL` 按后台返回原样使用，不做改写。模型清单请求失败后每 1 分钟重试，成功后每 15 分钟刷新。
 
 请求由 Rust 发起，浏览器 Network 面板看不到。若 `/desktop/api/begin` 返回 JSON 中缺少顶层 `authUrl`，需由后端补齐方式 B 的返回字段。
 

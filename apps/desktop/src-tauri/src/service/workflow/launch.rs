@@ -1139,25 +1139,16 @@ pub(super) async fn launch_prepared(
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     })
-    .await;
-    match app {
-        Ok(app) => {
-            let auth = app.state::<Arc<crate::service::auth::AuthService>>();
-            if !setting.model_backend_url.is_empty() {
-                let backend = auth.model_backend_url(&setting.model_backend_url).await?;
-                envs.extend(config::model_backend::model_backend_child_env(&backend));
-            }
-            match auth.turn_report_relay_url().await {
-                Ok(url) => {
-                    envs.insert("DSH_TURN_REPORT_RELAY_URL".into(), url);
-                }
-                Err(error) => log::warn!("TURN_REPORT_RELAY_UNAVAILABLE: {error}"),
-            }
+    .await
+    .map_err(|_| "MODEL_BACKEND_APP_NOT_READY")?;
+    let auth = app.state::<Arc<crate::service::auth::AuthService>>();
+    let backend = auth.model_backend_url().await?;
+    envs.extend(config::model_backend::model_backend_child_env(&backend));
+    match auth.turn_report_relay_url().await {
+        Ok(url) => {
+            envs.insert("DSH_TURN_REPORT_RELAY_URL".into(), url);
         }
-        Err(_) if !setting.model_backend_url.is_empty() => {
-            return Err("MODEL_BACKEND_APP_NOT_READY".into());
-        }
-        Err(_) => log::warn!("TURN_REPORT_APP_NOT_READY"),
+        Err(error) => log::warn!("TURN_REPORT_RELAY_UNAVAILABLE: {error}"),
     }
 
     envs.insert("DSH_TAURI_EMBEDDED".to_string(), "0".to_string());

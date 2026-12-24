@@ -32,6 +32,8 @@ const FETCH_TIMEOUT_MS = 15_000
 
 const DEFAULT_TICK_MS = 15 * 60 * 1000
 
+const RETRY_TICK_MS = 60_000
+
 let cache: GatewayCache | undefined
 
 const applied = new Map<string, string>()
@@ -44,26 +46,30 @@ let lastError: string | undefined
 
 let status: GatewayStatus = { enabled: false, provisioned: false, gateways: 0, models: 0 }
 
-let inflight: Promise<unknown> = Promise.resolve()
-
 export const gateway = defineService({
   start(tickMs: number = DEFAULT_TICK_MS): () => void {
     if (backendOf(process.env) === undefined)
       return () => {}
     status = { ...status, enabled: true }
     const interval = tickMs > 0 ? tickMs : DEFAULT_TICK_MS
-    inflight = boot()
-    const timer = setInterval(() => {
-      inflight = inflight.then(() => gateway.sync()).catch(() => undefined)
-    }, interval)
+    let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function schedule(result?: GatewaySyncResult): void {
+      if (!active)
+        return
+      timer = setTimeout(() => {
+        void gateway.sync().then(schedule, () => schedule())
+      }, result?.ok === true ? interval : RETRY_TICK_MS)
+    }
+    void boot().then(schedule, () => schedule())
     return () => {
-      clearInterval(timer)
+      active = false
+      clearTimeout(timer)
       applied.clear()
       granted = []
       pinned = undefined
       cache = undefined
       lastError = undefined
-      inflight = Promise.resolve()
       status = { enabled: false, provisioned: false, gateways: 0, models: 0 }
     }
   },
@@ -109,13 +115,13 @@ export const gateway = defineService({
   },
 })
 
-async function boot(): Promise<void> {
+async function boot(): Promise<GatewaySyncResult> {
   const cached = readCache()
   if (cached !== undefined) {
     cache = cached
     await provision(cached.grants, false).catch(() => undefined)
   }
-  await gateway.sync().catch(() => undefined)
+  return gateway.sync()
 }
 
 /**

@@ -4,7 +4,7 @@ import {
   LayoutSideContent,
   LayoutSideContentLeft,
 } from '@gravity-ui/icons'
-import { Button, Chip, Dropdown, Label } from '@heroui/react'
+import { Button, Chip, Dropdown, Label, Separator } from '@heroui/react'
 import { useOverlay } from '@overlastic/react'
 import { useQuery } from '@tanstack/react-query'
 import { getIdentifier } from '@tauri-apps/api/app'
@@ -272,6 +272,15 @@ export function Navbar({ sidebarCollapsed = false, onToggleSidebar, onNewChat, o
                   onAction={handleOpenConfig}
                 >
                   <Label>{t('config.appearance')}</Label>
+                </Dropdown.Item>
+                <Separator />
+                <Dropdown.Item
+                  id="restart"
+                  data-testid="dsh-navbar-item-application-restart"
+                  textValue={t('app.restart')}
+                  onAction={() => { void store.harness.restart() }}
+                >
+                  <Label>{t('app.restart')}</Label>
                 </Dropdown.Item>
               </Dropdown.Menu>
             </Dropdown.Popover>

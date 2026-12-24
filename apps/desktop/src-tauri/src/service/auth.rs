@@ -37,14 +37,17 @@ pub struct AuthService {
 
 impl Default for AuthService {
     fn default() -> Self {
-        let endpoint = std::env::var("DSH_AUTH_API_BASE_URL")
-            .unwrap_or_else(|_| crate::config::DEFAULT_API_BASE_URL.into());
-        Self::with_endpoint(endpoint)
+        Self::with_endpoint(crate::config::Setting::default().auth_api_base_url())
     }
 }
 
 impl AuthService {
     pub fn with_endpoint(endpoint: String) -> Self {
+        let endpoint = if cfg!(debug_assertions) {
+            endpoint
+        } else {
+            crate::config::PRODUCTION_API_BASE_URL.to_string()
+        };
         let environment = if cfg!(debug_assertions) {
             "debug"
         } else {
@@ -640,11 +643,15 @@ impl AuthService {
             .ok_or_else(|| "DESKTOP_AUTH_SESSION_MISSING".into())
     }
 
-    pub async fn model_backend_url(self: &Arc<Self>, backend: &str) -> Result<String, String> {
-        let backend = crate::config::model_backend::normalize_model_backend_url(backend)?;
-        if backend != self.api_base()? {
-            return Ok(backend);
+    pub async fn model_backend_url(self: &Arc<Self>) -> Result<String, String> {
+        let backend = self.api_base()?;
+        if backend != crate::config::PRODUCTION_API_BASE_URL {
+            return Ok(crate::config::PRODUCTION_API_BASE_URL.to_string());
         }
+        self.model_proxy_url(backend).await
+    }
+
+    async fn model_proxy_url(self: &Arc<Self>, backend: String) -> Result<String, String> {
         let mut current = self.model_backend.lock().await;
         if let Some(proxy) = current.as_ref().filter(|proxy| proxy.backend == backend) {
             return Ok(proxy.url.clone());
@@ -998,6 +1005,19 @@ mod tests {
         task::JoinHandle,
     };
 
+    #[test]
+    fn production_backend_constructor_ignores_custom_endpoint_in_release() {
+        let auth = AuthService::with_endpoint("http://bcw-test.jinmit.com".into());
+        assert_eq!(
+            auth.api_base().unwrap(),
+            if cfg!(debug_assertions) {
+                "http://bcw-test.jinmit.com"
+            } else {
+                "https://ai-center.jinmit.com"
+            }
+        );
+    }
+
     #[derive(Default)]
     pub(super) struct MemoryVault {
         values: Mutex<HashMap<String, Vec<u8>>>,
@@ -1160,7 +1180,7 @@ mod tests {
     async fn model_url(server: &Backend) -> String {
         server
             .auth
-            .model_backend_url(&server.auth.api_base().unwrap())
+            .model_proxy_url(server.auth.api_base().unwrap())
             .await
             .unwrap()
     }
@@ -1370,16 +1390,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn model_backend_does_not_forward_login_tokens_to_a_different_backend() {
-        let server = backend(Vec::new(), None).await;
-        let auth = &server.auth;
-        let url = auth
-            .model_backend_url("https://other.example/")
-            .await
-            .unwrap();
-        assert_eq!(url, "https://other.example");
-        assert!(auth.model_backend.lock().await.is_none());
-        assert!(server.requests.lock().await.is_empty());
+    async fn model_backend_ignores_non_production_login_without_forwarding_tokens() {
+        for endpoint in ["http://bcw-test.jinmit.com", "https://other.example/"] {
+            let auth = Arc::new(AuthService {
+                endpoint: Some(endpoint.to_owned()),
+                ..AuthService::default()
+            });
+            let url = auth.model_backend_url().await.unwrap();
+            assert_eq!(url, "https://ai-center.jinmit.com");
+            assert!(auth.model_backend.lock().await.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn model_backend_proxies_production_login_to_the_fixed_origin() {
+        let auth = Arc::new(AuthService::with_endpoint(
+            "https://ai-center.jinmit.com/".into(),
+        ));
+        let url = auth.model_backend_url().await.unwrap();
+        let proxy = auth.model_backend.lock().await;
+        let proxy = proxy.as_ref().unwrap();
+        assert_eq!(proxy.backend, "https://ai-center.jinmit.com");
+        assert_eq!(proxy.url, url);
     }
 
     fn skill_archive(payload: &[u8]) -> Vec<u8> {
