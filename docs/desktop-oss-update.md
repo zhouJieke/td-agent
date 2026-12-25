@@ -23,6 +23,8 @@ node scripts/prepare-desktop-release.mjs .temp/desktop-installers .temp/desktop-
 
 脚本读取项目当前版本，对每个安装包计算 SHA-256，输出 `.temp/desktop-release/1.0.1/` 和 `.temp/desktop-release/latest.json`。已经生成过的同版本目录会拒绝覆盖，避免意外改写发布内容。
 
+macOS 更新器挂载 DMG 时没有交互输入。许可协议随应用放在 `Contents/Resources/INSTALLER-LICENSE.txt`，不能改成挂载时弹窗，否则会出现 `hdiutil: attach canceled`。GitHub 正式打包会验证无交互挂载和协议原文。本地打包时，在仓库根目录对每个 DMG 运行 `bash scripts/verify-macos-update-dmg.sh <DMG路径>`，通过后再上传。
+
 5. 配置好发布者自己的 ossutil 后，先上传版本目录。下面命令在项目根目录用 Bash 或 zsh 执行，版本号改为本次版本。循环中任何一个文件上传失败都会中止，不更新线上清单。
 
 ```bash

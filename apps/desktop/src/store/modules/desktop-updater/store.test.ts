@@ -57,6 +57,27 @@ function deferred<T>() {
 }
 
 describe('desktop updater operation coordination', () => {
+  it('only accepts installation stages while actively opening an installer and resets on retry', async () => {
+    mocks.isMac = true
+    desktopUpdater.updateInfo = UPDATE
+    const pending = deferred<void>()
+    mocks.invoke.mockReturnValueOnce(pending.promise).mockResolvedValueOnce(undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const report = mocks.listen.mock.calls.find(([event]) => event === 'desktop-install-progress')![1]
+    const run = desktopUpdater.downloadAndOpen()
+    expect(desktopUpdater.installStage).toBe('verify')
+    report({ payload: 'mount' })
+    expect(desktopUpdater.installStage).toBe('mount')
+    pending.reject('UPDATE_INSTALL_START: failed')
+    await expect(run).resolves.toBe(false)
+    report({ payload: 'stop' })
+    expect(desktopUpdater.installStage).toBeNull()
+    const retry = desktopUpdater.downloadAndOpen()
+    expect(desktopUpdater.installStage).toBe('verify')
+    await expect(retry).resolves.toBe(true)
+    expect(desktopUpdater.installStage).toBeNull()
+  })
+
   it('reports macOS installation handoff without claiming the update has finished', async () => {
     mocks.isMac = true
     desktopUpdater.updateInfo = UPDATE

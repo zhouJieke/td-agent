@@ -1,3 +1,7 @@
+export const macInstallStages = ['verify', 'mount', 'signature', 'stage', 'stop', 'handoff'] as const
+export type InstallStage = typeof macInstallStages[number]
+export const systemInstallStages: readonly InstallStage[] = ['verify', 'stop', 'handoff']
+
 /** Rust 侧 check_desktop_update 返回的桌面端新版本信息 */
 export interface DesktopUpdateInfo {
   /** 最新可用版本号（无 v 前缀） */

@@ -236,6 +236,7 @@ pub(super) fn prepare(
     installer: &Path,
     version: &str,
     identifier: &str,
+    report: impl Fn(super::install::InstallStage),
 ) -> Result<PreparedUpdate, String> {
     let executable =
         std::env::current_exe().map_err(|error| format!("UPDATE_INSTALL_LOCATION: {error}"))?;
@@ -255,6 +256,7 @@ pub(super) fn prepare(
         .map_err(|error| {
             format!("UPDATE_INSTALL_PERMISSION: cannot write to the application folder: {error}")
         })?;
+    report(super::install::InstallStage::Mount);
     let mount = tempfile::Builder::new()
         .prefix(".update-mount-")
         .tempdir_in(
@@ -287,8 +289,10 @@ pub(super) fn prepare(
         return Err("UPDATE_BUNDLE_INVALID: installer must contain exactly one application".into());
     }
     let candidate = candidates[0].path();
+    report(super::install::InstallStage::Signature);
     validate_version(&current, &bundle_info(&candidate)?, version)?;
     verify_signature(&candidate, &requirement)?;
+    report(super::install::InstallStage::Stage);
     let staged = directory.path().join("replacement.app");
     command(
         "/usr/bin/ditto",

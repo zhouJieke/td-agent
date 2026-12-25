@@ -2,6 +2,7 @@ import type {
   DesktopAboutInfo,
   DesktopDownloadProgress,
   DesktopUpdateInfo,
+  InstallStage,
 } from './types'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -10,6 +11,7 @@ import { defineStore } from 'valtio-define'
 import { toast } from '@/utils/toast'
 import { IS_MACOS } from '@/utils/window-frame'
 import { setting } from '../setting'
+import { macInstallStages, systemInstallStages } from './types'
 
 let checkTask: Promise<DesktopUpdateInfo | null> | null = null
 let downloadTask: Promise<void> | null = null
@@ -23,8 +25,10 @@ export const desktopUpdater = defineStore({
     checking: false,
     downloading: false,
     downloadError: null as string | null,
-    openingInstaller: false,
+    installStage: null as InstallStage | null,
     downloadProgress: 0,
+    downloadedBytes: 0,
+    totalBytes: 0,
     about: null as DesktopAboutInfo | null,
   }),
   actions: {
@@ -78,6 +82,8 @@ export const desktopUpdater = defineStore({
           downloadTask = null
           this.downloading = false
           this.downloadProgress = 0
+          this.downloadedBytes = 0
+          this.totalBytes = 0
         })
       return downloadTask
     },
@@ -145,7 +151,7 @@ export const desktopUpdater = defineStore({
           path = updated.path
         }
 
-        this.openingInstaller = true
+        this.installStage = 'verify'
         try {
           await invoke('open_desktop_installer', { path })
           let message = 'update.desktop_opened'
@@ -180,7 +186,7 @@ export const desktopUpdater = defineStore({
           return false
         }
       })().finally(() => {
-        this.openingInstaller = false
+        this.installStage = null
         downloadAndOpenTask = null
       })
       downloadAndOpenTask = task
@@ -189,7 +195,11 @@ export const desktopUpdater = defineStore({
   },
 })
 listen<DesktopDownloadProgress>('desktop-update-progress', (e) => {
+  if (!desktopUpdater.downloading)
+    return
   desktopUpdater.downloadProgress = e.payload.percentage
+  desktopUpdater.downloadedBytes = e.payload.downloaded
+  desktopUpdater.totalBytes = e.payload.total
   if (e.payload.message) {
     toast(e.payload.message, {
       variant: 'default',
@@ -198,4 +208,13 @@ listen<DesktopDownloadProgress>('desktop-update-progress', (e) => {
   }
 }).catch((err) => {
   console.error('[DesktopUpdater] failed to listen desktop-update-progress:', err)
+})
+
+listen<InstallStage>('desktop-install-progress', ({ payload }) => {
+  const current = desktopUpdater.installStage
+  const stages = IS_MACOS ? macInstallStages : systemInstallStages
+  if (current && stages.indexOf(payload) > stages.indexOf(current))
+    desktopUpdater.installStage = payload
+}).catch((err) => {
+  console.error('[DesktopUpdater] failed to listen desktop-install-progress:', err)
 })

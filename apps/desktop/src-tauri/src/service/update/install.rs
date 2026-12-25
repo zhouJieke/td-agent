@@ -726,6 +726,23 @@ impl PreparedInstaller {
     }
 }
 
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum InstallStage {
+    #[cfg(target_os = "macos")]
+    Mount,
+    #[cfg(target_os = "macos")]
+    Signature,
+    #[cfg(target_os = "macos")]
+    Stage,
+    Stop,
+    Handoff,
+}
+
+fn report_install_stage(app_handle: &AppHandle, stage: InstallStage) {
+    let _ = app_handle.emit("desktop-install-progress", stage);
+}
+
 /// 校验缓存并准备系统处理器或 AppImage 替换所需的临时文件，完成后才停服。
 ///
 /// 安全边界：任意路径、绝对/相对遍历、`..`、指向目录外的符号链接都会拒绝，
@@ -786,7 +803,12 @@ pub(super) fn prepare_installer(
             .and_then(|name| name.to_str())
             .and_then(installer_file_version)
             .ok_or("UPDATE_VERSION_REJECTED: installer filename has no stable version")?;
-        super::macos::prepare(staged.as_ref(), &version.to_string(), &app_handle.config().identifier)?
+        super::macos::prepare(
+            staged.as_ref(),
+            &version.to_string(),
+            &app_handle.config().identifier,
+            |stage| report_install_stage(app_handle, stage),
+        )?
     };
     Ok(PreparedInstaller {
         staged,
@@ -1216,6 +1238,7 @@ pub async fn open_installer(app_handle: &AppHandle, path: String) -> Result<(), 
             .map_err(|e| format!("UPDATE_FILE: failed to prepare installer: {e}"))??;
     #[cfg(target_os = "linux")]
     let replaces_appimage = installer.running_appimage.is_some();
+    report_install_stage(app_handle, InstallStage::Stop);
     for profile in workflow::instances::profiles() {
         workflow::instances::scope(profile, async {
             if workflow::has_owned_process() {
@@ -1225,6 +1248,7 @@ pub async fn open_installer(app_handle: &AppHandle, path: String) -> Result<(), 
         })
         .await?;
     }
+    report_install_stage(app_handle, InstallStage::Handoff);
     open_installer_now(app_handle, installer)?;
     // 安装包已交给系统 → 清除「待安装」标记，避免退出应用时重复拉起安装器。
     super::pending::set(app_handle, None);

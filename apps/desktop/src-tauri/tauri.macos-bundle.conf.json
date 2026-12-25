@@ -4,6 +4,7 @@
     "resources": ["resources"],
     "macOS": {
       "files": {
+        "Resources/INSTALLER-LICENSE.txt": "licenses/INSTALLER-LICENSE.txt",
         "Resources/runtime": "target/electron"
       }
     }

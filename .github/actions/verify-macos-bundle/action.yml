@@ -9,6 +9,10 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Verify unattended update from DMG
+      shell: bash
+      run: bash scripts/verify-macos-update-dmg.sh apps/desktop/src-tauri/target/${{ inputs.target }}/release/bundle/dmg/*.dmg
+
     - name: Verify signature and notarization
       shell: bash
       run: |

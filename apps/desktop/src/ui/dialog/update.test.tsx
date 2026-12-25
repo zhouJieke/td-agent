@@ -12,12 +12,14 @@ const { platform, desktopUpdater } = vi.hoisted(() => ({
     updateInfo: null as null | { currentVersion: string, version: string, tag: string, downloaded: boolean, path: string },
     downloading: false,
     downloadProgress: 0,
+    downloadedBytes: 0,
+    totalBytes: 0,
     downloadAndOpen: vi.fn(),
     download: vi.fn(),
     check: vi.fn(),
     checking: false,
     downloadError: null as string | null,
-    openingInstaller: false,
+    installStage: null as string | null,
   },
 }))
 
@@ -69,7 +71,9 @@ beforeEach(() => {
   desktopUpdater.check.mockReset().mockResolvedValue(null)
   desktopUpdater.checking = false
   desktopUpdater.downloadError = null
-  desktopUpdater.openingInstaller = false
+  desktopUpdater.installStage = null
+  desktopUpdater.downloadedBytes = 0
+  desktopUpdater.totalBytes = 0
 })
 
 afterEach(async () => {
@@ -87,12 +91,41 @@ describe('desktop update dialog', () => {
   it('allows deferring the update while keeping download progress visible', async () => {
     desktopUpdater.downloading = true
     desktopUpdater.downloadProgress = 42
+    desktopUpdater.downloadedBytes = 42 * 1024 * 1024
+    desktopUpdater.totalBytes = 100 * 1024 * 1024
     openDialog()
     const progress = await screen.findByRole('progressbar', { name: 'update.desktop_downloading' })
     expect(progress.getAttribute('aria-valuenow')).toBe('42')
+    expect(screen.getByText('42.0 MB / 100.0 MB')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'update.later' })).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'update.download' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'update.open_installer' })).toBeNull()
+  })
+
+  it('shows transferred bytes without a fictitious percentage when size is unknown', async () => {
+    desktopUpdater.downloading = true
+    desktopUpdater.downloadedBytes = 1024 * 1024
+    openDialog()
+    const progress = await screen.findByRole('progressbar', { name: 'update.desktop_downloading' })
+    expect(progress.hasAttribute('aria-valuenow')).toBe(false)
+    expect(screen.getByText('1.0 MB')).toBeTruthy()
+    expect(screen.queryByText('0%')).toBeNull()
+  })
+
+  it.each([
+    [true, 'signature', 'update.install_signature', 3, 6],
+    [false, 'handoff', 'update.install_handoff', 3, 3],
+  ] as const)('shows active step %s %s without claiming completion', async (mac, stage, label, step, total) => {
+    platform.isMac = mac
+    desktopUpdater.updateInfo!.downloaded = true
+    desktopUpdater.installStage = stage
+    openDialog()
+    const progress = await screen.findByRole('progressbar', { name: label })
+    expect(progress.getAttribute('aria-valuenow')).toBe(String(step - 1))
+    expect(progress.getAttribute('aria-valuemax')).toBe(String(total))
+    expect(screen.getByText(`${step} / ${total}`)).toBeTruthy()
+    expect(screen.queryByText('update.desktop_downloaded')).toBeNull()
+    expect(screen.getByRole('button', { name: 'update.later' })).toHaveProperty('disabled', true)
   })
 
   it('offers the download action once no download is in flight', async () => {
