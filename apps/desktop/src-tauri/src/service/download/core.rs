@@ -514,6 +514,7 @@ pub async fn ensure_extract<'a, R: Runtime>(
     name: String,
     buffer: Vec<u8>,
     dest: PathBuf,
+    core_asar: bool,
 ) -> Result<(), String> {
     log::info!("Starting file extraction: {} -> {:?}", name, dest);
     // 始终先落到同盘临时路径，全部成功后再原子切换，避免更新失败破坏旧版本。
@@ -530,7 +531,26 @@ pub async fn ensure_extract<'a, R: Runtime>(
     let backup = parent.join(format!(".{leaf}.backup"));
     remove_stale_staging(&parent, &leaf).await;
 
-    let result = stage_and_publish(tracker, &name, &buffer, &staging, &dest, &backup).await;
+    let result = if core_asar && name == "deepseek-harness-pkg-windows.zip" {
+        tracker.update(0.0, "Preparing core archive…".into(), name.clone());
+        let target = staging.clone();
+        let packed = tokio::task::spawn_blocking(move || {
+            fs::create_dir_all(&target)?;
+            super::core_archive::pack(&buffer, &target)
+        })
+        .await;
+        match packed {
+            Ok(Ok(())) => {
+                commit_staged_install(&staging, &dest, &backup).await.map(|()| {
+                    tracker.update(100.0, "Core archive ready".into(), name);
+                })
+            }
+            Ok(Err(error)) => Err(format!("CORE_ASAR_PACK_FAILED: {error}")),
+            Err(error) => Err(format!("CORE_ASAR_TASK_FAILED: {error}")),
+        }
+    } else {
+        stage_and_publish(tracker, &name, &buffer, &staging, &dest, &backup).await
+    };
     if result.is_err()
         && let Err(error) = remove_path_if_exists(&staging).await
     {

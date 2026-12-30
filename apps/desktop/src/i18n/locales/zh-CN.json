@@ -544,7 +544,7 @@
   "core.switch_failed": "切换核心失败",
   "core.advanced_options": "高级选项",
   "core.asar": "ASAR",
-  "core.asar_hint": "关闭 ASAR 只会先显示可选核心。请在下方选择要使用的核心版本并确认，之后才会下载并切换；切换完成后服务会自动重启。",
+  "core.asar_hint": "ASAR 将核心文件合并为一个归档，可减少启动时的小文件访问。切换开关后，请在下方选择版本并确认下载，完成后服务会自动重启。",
   "core.switch": "切换",
   "core.asar_confirm_title": "关闭 ASAR？",
   "core.asar_confirm_desc": "现在不会下载或切换。请在下方选择要使用的非 ASAR 核心版本，确认后才开始加载。",

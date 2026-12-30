@@ -67,6 +67,7 @@ function SettingsRow({ wide, useSessions, getEmployee, signOut }: SettingsTrigge
     setCompleted([])
   const step = onboardingActive ? onboarding.find(s => !completed.includes(s.id)) : undefined
   const accountLabel = employee?.employeeName ?? locale.text('account')
+  const initial = wide && employee ? Array.from(employee.employeeName.trim())[0] : undefined
   const { execute: handleSignOut, isLoading: signingOut, error: signOutError } = useAsyncState(async () => {
     if (!signOut)
       throw new Error('DESKTOP_AUTH_NATIVE_REQUIRED')
@@ -89,16 +90,19 @@ function SettingsRow({ wide, useSessions, getEmployee, signOut }: SettingsTrigge
         role="group"
         aria-label={accountLabel}
         aria-busy={loadingEmployee}
+        data-dsh-sidebar-account=""
         className={cn(
           'box-border flex flex-none items-center gap-[8px] w-full h-[42px] my-[4px] pl-[8px] pr-[4px] [font-family:inherit] text-[14px] leading-[22px] text-primary',
           !wide && 'flex-col h-auto w-[36px] gap-[4px] mt-[8px] mb-[10px] p-0',
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-[8px]" title={accountLabel}>
-          <Person width={18} height={18} aria-hidden className="shrink-0" />
+        <div data-dsh-sidebar-identity="" className="flex min-w-0 flex-1 items-center gap-[8px]" title={accountLabel}>
+          <span data-dsh-sidebar-avatar="" data-initial={initial} className="shrink-0" aria-hidden>
+            <If cond={!initial}><Person width={18} height={18} /></If>
+          </span>
           <If cond={wide}><span className="min-w-0 flex-1 truncate text-left">{accountLabel}</span></If>
         </div>
-        <div className={cn('ml-auto flex shrink-0 items-center gap-[4px]', !wide && 'ml-0 flex-col')}>
+        <div data-dsh-sidebar-account-actions="" className={cn('ml-auto flex shrink-0 items-center gap-[4px]', !wide && 'ml-0 flex-col')}>
           <If cond={desktopUpdate !== null}>
             <Button
               variant="ghost"
@@ -125,7 +129,7 @@ function SettingsRow({ wide, useSessions, getEmployee, signOut }: SettingsTrigge
             data-settings-trigger="dsh-tauri-ui"
             onClick={() => store.settings.openAt()}
           >
-            <Gear width={16} height={16} aria-hidden className="shrink-0" />
+            <Gear width={17} height={17} aria-hidden className="shrink-0" />
           </Button>
           <Button
             variant="ghost"
@@ -137,7 +141,7 @@ function SettingsRow({ wide, useSessions, getEmployee, signOut }: SettingsTrigge
             disabled={signingOut || !signOut}
             onClick={() => { void handleSignOut() }}
           >
-            <ArrowRightFromSquare width={16} height={16} aria-hidden className="shrink-0 text-error" />
+            <ArrowRightFromSquare width={17} height={17} aria-hidden className="shrink-0" />
           </Button>
         </div>
       </div>

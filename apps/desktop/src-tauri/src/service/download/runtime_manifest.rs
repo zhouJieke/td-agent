@@ -167,7 +167,8 @@ fn manifest_target(
 pub(crate) async fn fetch<R: tauri::Runtime>(
     app: &AppHandle<R>,
 ) -> Result<Option<RuntimeManifest>, String> {
-    let core_asar = config::get_store_dat_setting(app).core_asar;
+    let core_asar = !cfg!(all(windows, target_arch = "x86_64"))
+        && config::get_store_dat_setting(app).core_asar;
     let Some((platform, arch)) = manifest_target(
         std::env::consts::OS,
         std::env::consts::ARCH,

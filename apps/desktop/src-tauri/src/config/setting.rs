@@ -98,9 +98,8 @@ pub struct Setting {
     /// 源码改动即时生效（无需重启服务）。没有本地插件时不产生任何补丁层。
     #[serde(default = "default_local_plugin_hmr")]
     pub local_plugin_hmr: bool,
-    /// 核心引擎的发行格式：开启时下载并以 asar 归档运行，关闭时改用解压后的目录核心。
-    /// 只决定下载哪种资产；磁盘上实际是哪一种以文件为准（见 config::dependencies::binary_path_at）。
-    #[serde(default = "default_core_asar")]
+    /// 托管核心的安装格式，旧配置保留目录模式。
+    #[serde(default)]
     pub core_asar: bool,
     /// 依赖（核心运行时）安装根：`None` = `<AppData>/dependencies`（issue #1285）。
     /// 记录绝对路径即可把约 1GB 的 dsh/pnpm/git 运行时搬出系统盘；入口与槽位布局不变。
@@ -210,11 +209,6 @@ pub fn default_backup_retention_count() -> u32 {
 /// 未使用该能力的用户完全不受影响。
 pub fn default_local_plugin_hmr() -> bool {
     true
-}
-
-/// 自有 OSS 只托管目录形态的核心资产，默认随之保持目录核心。
-pub fn default_core_asar() -> bool {
-    false
 }
 
 /// 把外部或旧存储中的关闭行为收敛到白名单，未知值一律回落到默认行为。
@@ -362,7 +356,7 @@ impl Default for Setting {
             backup_include_credentials: false,
             force_xwayland: false,
             local_plugin_hmr: default_local_plugin_hmr(),
-            core_asar: default_core_asar(),
+            core_asar: cfg!(all(windows, target_arch = "x86_64")),
             dependencies_root: None,
             plugin_registry: None,
         }
@@ -1211,7 +1205,8 @@ mod tests {
     }
 
     #[test]
-    fn core_asar_defaults_off_and_survives_stale_full_writes() {
+    fn core_asar_preserves_legacy_directories_and_survives_stale_full_writes() {
+        assert_eq!(Setting::default().core_asar, cfg!(all(windows, target_arch = "x86_64")));
         let legacy: Setting = serde_json::from_value(serde_json::json!({
             "installed": true,
             "port": 3080,

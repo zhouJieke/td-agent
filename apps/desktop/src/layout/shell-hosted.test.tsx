@@ -54,6 +54,7 @@ beforeEach(() => {
   Object.assign(harness, {
     status: 'ready',
     startupReason: '',
+    startupPhase: 'process-boot',
     serviceHealthy: true,
     serviceRunning: true,
     restartPending: false,
@@ -249,6 +250,28 @@ it('does not repeat accepted hosted navigation when service health fluctuates', 
   expect(invoke).toHaveBeenCalledExactlyOnceWith('host_harness_document', { url: 'http://127.0.0.1:3081?t=1&dshDesktop=1' })
 })
 
+it('shows the kernel wait before the plugin view and reports a slow start after 15s', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] })
+  try {
+    harness.serviceHealthy = false
+    const view = render(<Shell />)
+    expect(view.getByText('status.loading_process')).toBeTruthy()
+    await act(async () => vi.advanceTimersByTimeAsync(14000))
+    expect(view.getByText('startup.elapsed')).toBeTruthy()
+    expect(view.queryByText('startup.slow')).toBeNull()
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(view.getByText('startup.slow')).toBeTruthy()
+    await act(async () => {
+      harness.serviceHealthy = true
+    })
+    expect(view.getByText('status.loading_plugins')).toBeTruthy()
+    view.unmount()
+  }
+  finally {
+    vi.useRealTimers()
+  }
+})
+
 it('keeps service metadata covered until a visible populated DSH frame mounts', async () => {
   vi.stubGlobal('__DSH_BOOT__', { entries: [] })
   vi.stubGlobal('location', new URL('http://127.0.0.1:3081/'))
@@ -277,12 +300,12 @@ it('keeps service metadata covered until a visible populated DSH frame mounts', 
   await act(async () => {
     harness.serviceHealthy = false
   })
-  expect(view.getByText('status.loading_plugins')).toBeTruthy()
+  expect(view.getByText('status.loading_process')).toBeTruthy()
   await act(async () => {
     harness.serviceHealthy = true
     harness.restartPending = true
   })
-  expect(view.getByText('status.loading_plugins')).toBeTruthy()
+  expect(view.getByText('status.loading_process')).toBeTruthy()
   await act(async () => {
     harness.restartPending = false
   })

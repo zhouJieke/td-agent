@@ -212,7 +212,9 @@ pub async fn install(
         tracker.start_phase("extract", &format!("Extracting {}", task.title()));
         let dest = task.get_install_path(app_handle);
         log::debug!("Installation path: {:?}", dest);
-        download::ensure_extract(&tracker, name, buffer, dest.clone()).await?;
+        let core_asar = kind == download::InstallKind::Dsh
+            && config::get_store_dat_setting(app_handle).core_asar;
+        download::ensure_extract(&tracker, name, buffer, dest.clone(), core_asar).await?;
         if kind == download::InstallKind::Dsh {
             config::dependencies::record(app_handle, config::dependencies::DEP_DSH, Some(dest));
         }

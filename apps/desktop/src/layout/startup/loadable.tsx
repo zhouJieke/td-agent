@@ -1,4 +1,6 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react'
+import { useIntervalFn } from '@reause/core'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { If } from 'react-if-lite'
 import { useStore } from 'valtio-define'
@@ -41,19 +43,24 @@ export function Loadable({
   children,
 }: LoadableProps) {
   const { t } = useTranslation()
-  const { startupPhase, startupReason } = useStore(store.harness)
+  const { startupPhase, startupReason, startupStatusKey, serviceHealthy, restartPending } = useStore(store.harness)
   const error = errorMsg != null
+  const waiting = !error && subtitle == null
+  const [started] = useState(() => performance.now())
+  const [seconds, setSeconds] = useState(0)
+  useIntervalFn(() => {
+    setSeconds(Math.floor((performance.now() - started) / 1000))
+  }, 1000, { immediate: waiting })
   const wordmark = title ?? t('app.wordmark')
-  const liveReason = startupPhase === 'plugin-install' ? startupReason : ''
-  const hint = error ? errorMsg : subtitle ?? (liveReason || t('status.loading_plugins'))
+  const liveReason = startupPhase === 'plugin-install' && !serviceHealthy ? startupReason : ''
+  const phase = serviceHealthy && !restartPending ? 'status.loading_plugins' : startupStatusKey
+  const hint = error ? errorMsg : subtitle ?? (liveReason || t(phase))
   const hasLogs = logs != null
   const showPanel = hasLogs || percentage != null
 
   return (
     <div className="flex h-full items-center justify-center bg-startup w-full" data-testid={testId}>
       <div className="flex w-[min(460px,88vw)] flex-col items-center gap-4 text-center -mt-[1px]">
-        {}
-        {}
         <If cond={error && Icon != null}>
           {Icon != null && <Icon className="size-7 text-load-ink" />}
         </If>
@@ -66,10 +73,15 @@ export function Loadable({
             <>
               <span className="h-5 w-5 animate-load-spin rounded-full border-2 border-load-ring border-t-load-ink" />
               <p className="min-h-[18px] text-xs leading-[18px] break-all text-load-muted">{hint}</p>
+              <If cond={waiting && seconds > 0}>
+                <p className="text-xs tabular-nums text-load-muted">{t('startup.elapsed', { seconds })}</p>
+              </If>
+              <If cond={waiting && seconds >= 15}>
+                <p className="text-xs text-load-muted">{t('startup.slow')}</p>
+              </If>
             </>
           )}
         >
-          {}
           <p className="min-h-[18px] max-w-full font-mono text-xs leading-[18px] break-all text-load-muted">{hint}</p>
         </If>
 

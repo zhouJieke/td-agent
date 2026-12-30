@@ -25,6 +25,7 @@
       "types": "./dist/client.d.cts",
       "default": "./dist/client.cjs"
     },
+    "./assets/*": "./lib/assets/*",
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",
@@ -34,6 +35,7 @@
     "THIRD_PARTY_NOTICES.md",
     "cordis.patch.yml",
     "dist",
+    "lib/assets",
     "src/main.css"
   ],
   "engines": {

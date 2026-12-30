@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'codex/td-agent-package-all-*'
+      - 'codex/td-agent-package-windows-*'
   workflow_dispatch:
     inputs:
       platform:
@@ -33,7 +34,7 @@ concurrency:
 jobs:
   macos:
     name: Package macOS
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos'
+    if: (github.event_name == 'push' && startsWith(github.ref_name, 'codex/td-agent-package-all-')) || inputs.platform == 'all' || inputs.platform == 'macos'
     uses: ./.github/workflows/build-macos.yml
     with:
       source_ref: ${{ github.sha }}

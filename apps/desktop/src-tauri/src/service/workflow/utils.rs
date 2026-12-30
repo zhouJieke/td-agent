@@ -147,6 +147,7 @@ where
             .flatten();
         #[cfg(test)]
         check_output_reader_spawn()?;
+        let started = std::time::Instant::now();
         thread::Builder::new().spawn(move || {
             drain_subprocess_output(BufReader::new(stdout), log_path, log::Level::Info, |line| {
                 if let Some((port, url)) = port
@@ -155,6 +156,13 @@ where
                     let mut output = generation.lock().unwrap_or_else(|error| error.into_inner());
                     if output.is_none() {
                         *output = Some((port, url));
+                        drop(output);
+                        let elapsed = started.elapsed().as_millis();
+                        if elapsed >= 15_000 {
+                            log::warn!("STARTUP_SLOW: stdout_to_launch_url_ms={elapsed}");
+                        } else {
+                            log::info!("STARTUP_READY: stdout_to_launch_url_ms={elapsed}");
+                        }
                     }
                 }
             });

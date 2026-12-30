@@ -1,4 +1,5 @@
 mod core;
+mod core_archive;
 mod extractor;
 mod github;
 mod installable;

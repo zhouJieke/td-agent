@@ -912,7 +912,7 @@ async fn download_core_into(
             &format!(".retired-{tag}"),
         )?;
     }
-    download::ensure_extract(&tracker, name, buffer, dest.to_path_buf())
+    download::ensure_extract(&tracker, name, buffer, dest.to_path_buf(), asar)
         .await
         .map_err(|error| format!("CORE_EXTRACT_FAILED: {error}"))?;
     tracker.end_phase();

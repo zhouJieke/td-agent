@@ -192,7 +192,7 @@ async fn ensure_bundled_pnpm(app_handle: &AppHandle, window: &Window) -> Result<
         .map_err(|e| format!("PNPM_INTEGRITY_FAILED: {e}"))?;
     let dest = download::Pnpm.get_install_path(app_handle);
 
-    download::ensure_extract(&tracker, name, buffer, dest.clone())
+    download::ensure_extract(&tracker, name, buffer, dest.clone(), false)
         .await
         .map_err(|e| format!("PNPM_EXTRACT_FAILED: {e}"))?;
     // 捆绑 pnpm 落盘后，该依赖的安装根即托管根（映射表随之更新）。
