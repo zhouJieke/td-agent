@@ -628,9 +628,13 @@ Function DshNormalizeFolder
   ${AndIf} $2 != "\\"
     Return
   ${EndIf}
-  ClearErrors
-  GetFullPathName $0 "$0"
-  IfErrors done
+  ; NSIS 的 GetFullPathName 会拒绝首次安装时尚未创建的目录。
+  System::Call 'kernel32::GetFullPathNameW(w r0, i ${NSIS_MAX_STRLEN}, w .r2, p 0)i.r1'
+  ${If} $1 == 0
+  ${OrIf} $1 >= ${NSIS_MAX_STRLEN}
+    Return
+  ${EndIf}
+  StrCpy $0 $2
   System::Call 'shlwapi::PathIsRootW(w r0)i.r1'
   ${If} $1 != 0
     Return
@@ -651,7 +655,6 @@ Function DshNormalizeFolder
     StrCpy $0 $0 -1
   ${EndIf}
   StrCpy $DshPathError ""
-  done:
 FunctionEnd
 
 Function DshProbeFolder
