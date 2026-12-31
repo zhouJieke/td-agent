@@ -102,7 +102,7 @@ const RUNTIME_PROVIDED_SCOPES = ['@deepseek-ai', '@earendil-works'] as const
 const DEAD_SUBTREES = [join('unstorage', 'node_modules', 'h3')] as const
 
 /** 发布件自身声明了不存在的入口，Node 侧按 exports 解析不受影响，不据此判定闭包残缺。 */
-const BROKEN_PUBLISHED_ENTRIES = new Set(['dingtalk-stream', 'typed-query-selector', 'cliui'])
+const BROKEN_PUBLISHED_ENTRIES = new Set(['dingtalk-stream'])
 
 /** 浏览器打包与开发期变体：宿主只在 Node 侧加载主入口，这些文件的相对说明符按浏览器字段解析。 */
 const BROWSER_ONLY_FILES = new Set([
@@ -112,7 +112,6 @@ const BROWSER_ONLY_FILES = new Set([
   'pako/dist/pako_inflate.js',
   'pngjs/browser.js',
   'encoding-japanese/encoding.js',
-  'puppeteer-core/lib/es5-iife/puppeteer-core-browser.js',
   'dingtalk-stream/vite-node.mjs',
 ].map(file => file.split('/').join(sep)))
 
@@ -195,10 +194,6 @@ const REMOTE_NATIVE_BINDINGS = [
 const FOREIGN_LIBC_BINDINGS = [
   '@tailwindcss/oxide-linux-x64-musl',
   '@tailwindcss/oxide-linux-arm64-musl',
-  '@univerjs-pro/engine-formula-rust-binding-linux-x64-musl',
-  '@univerjs-pro/engine-formula-rust-binding-linux-arm64-musl',
-  '@univerjs-pro/exchange-node-binding-linux-x64-musl',
-  '@univerjs-pro/exchange-node-binding-linux-arm64-musl',
 ] as const
 
 export function pruneForeignLibcBindings(root: string): void {
@@ -592,7 +587,7 @@ function verifyRelativeSpecifiers(root: string, index: DeploymentIndex, specifie
       if (!RUNTIME_FILE_PATTERN.test(file)) {
         continue
       }
-      const fileRel = join(index.manifests.get(dir)?.name ?? rel, relative(dir, file))
+      const fileRel = [index.manifests.get(dir)?.name ?? rel, relative(dir, file)].join(sep)
       if (BROWSER_ONLY_FILES.has(fileRel)) {
         continue
       }

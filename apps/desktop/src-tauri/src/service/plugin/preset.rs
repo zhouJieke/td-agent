@@ -1595,18 +1595,18 @@ mod tests {
     }
 
     #[test]
-    fn appimage_reinstall_loads_new_office_even_when_desktop_version_is_unchanged() {
+    fn appimage_reinstall_refreshes_plugins_even_when_desktop_version_is_unchanged() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().join("app-data");
         let resources = temp.path().join("resources");
         let source = resources.join("node_modules");
-        let id = "dsh-univer-office";
+        let id = "dsh-a";
         let old_root = base
             .join(BUNDLED_PLUGINS_DIR)
             .join(env!("CARGO_PKG_VERSION"));
-        write_bundled_package(&source, id, "0.8.0");
+        write_bundled_package(&source, id, "1.0.0");
         ensure_stable_bundled_root(&old_root, &source).unwrap();
-        write_bundled_package(&source, id, "0.8.1");
+        write_bundled_package(&source, id, "1.0.1");
 
         let new_root = appimage_bundled_root_from(true, &base).unwrap();
         let new_plugin = stable_bundled_dir(Some(&resources), &new_root, id).unwrap();
@@ -1615,8 +1615,8 @@ mod tests {
             let manifest = std::fs::read(plugin.join("package.json")).unwrap();
             serde_json::from_slice::<serde_json::Value>(&manifest).unwrap()["version"].clone()
         };
-        assert_eq!(version(&new_plugin), "0.8.1");
-        assert_eq!(version(&old_plugin), "0.8.0");
+        assert_eq!(version(&new_plugin), "1.0.1");
+        assert_eq!(version(&old_plugin), "1.0.0");
         assert_ne!(bundled_dep_spec(&new_plugin), bundled_dep_spec(&old_plugin));
     }
 

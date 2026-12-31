@@ -35,7 +35,6 @@ function fixture(name, browserFile) {
 it.each([
   ['pngjs', 'browser.js'],
   ['encoding-japanese', 'encoding.js'],
-  ['puppeteer-core', 'lib/es5-iife/puppeteer-core-browser.js'],
   ['dingtalk-stream', 'vite-node.mjs'],
 ])('在 Windows 部署校验中跳过 %s 的浏览器入口并保留可加载的宿主入口', (name, browserFile) => {
   const { root, dir } = fixture(name, browserFile)

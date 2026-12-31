@@ -43,6 +43,74 @@ pub fn restore_process_env() {
     unix_env::restore_process_env();
 }
 
+#[cfg(windows)]
+fn app_directory() -> Result<PathBuf, String> {
+    let mut app = std::env::current_exe()
+        .map_err(|e| format!("STARTUP_EXECUTABLE_PATH_FAILED: {e}"))?;
+    app.pop();
+    Ok(app)
+}
+
+#[cfg(windows)]
+pub(crate) fn prepare_home() -> Result<bool, String> {
+    let home = crate::config::dsh_data_path_from_env();
+    let fallback = env::default_home();
+    prepare_home_with(&home, &fallback, &app_directory()?, confirm_repair, |path| {
+        env::write_user_home(&path.to_string_lossy())?;
+        unsafe { std::env::set_var(env::DATA_DIR_ENV, path) };
+        Ok(())
+    })
+}
+
+#[cfg(any(windows, test))]
+fn prepare_home_with(
+    home: &Path,
+    fallback: &Path,
+    app: &Path,
+    confirm: impl FnOnce(&Path, &Path) -> bool,
+    save: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<bool, String> {
+    let Err(error) = migrate::check_home(home, app) else {
+        return Ok(true);
+    };
+    if home == fallback {
+        return Err(error);
+    }
+    log::warn!("{error}");
+    if !confirm(home, fallback) {
+        return Ok(false);
+    }
+    migrate::check_home(fallback, app)?;
+    save(fallback)?;
+    Ok(true)
+}
+
+#[cfg(windows)]
+fn confirm_repair(home: &Path, fallback: &Path) -> bool {
+    use crate::config::i18n;
+    if let Some(lang) = i18n::system_languages()
+        .iter()
+        .find_map(|tag| i18n::normalize_language(tag))
+    {
+        i18n::set_language(i18n::lang_from_setting(lang));
+    }
+    rfd::MessageDialog::new()
+        .set_title(format!(
+            "{} — {}",
+            env!("DSH_PRODUCT_NAME"),
+            i18n::t("startup.home_unavailable")
+        ))
+        .set_description(format!(
+            "{}\n\n{}\n{}",
+            home.display(),
+            i18n::t("startup.home_repair"),
+            fallback.display()
+        ))
+        .set_level(rfd::MessageLevel::Warning)
+        .set_buttons(rfd::MessageButtons::OkCancel)
+        .show() == rfd::MessageDialogResult::Ok
+}
+
 /// 迁移进度事件（前端进度条订阅；与 `install-progress` 同款「后端推、前端渲染」）。
 pub const PROGRESS_EVENT: &str = "data-dir://progress";
 
@@ -348,7 +416,7 @@ pub(crate) fn process_alive(pid: u32) -> bool {
 /// `D:\evil` 之类的名字进来就能把数据目录建到用户没选的地方。
 fn join_leaf(parent: &Path, leaf: &str) -> Result<PathBuf, String> {
     let trimmed = leaf.trim();
-    if trimmed.is_empty() {
+    if trimmed.trim_matches(['.', ' ']).is_empty() {
         return Err(format!("DATA_DIR_NAME_INVALID: {leaf}"));
     }
     let allowed = trimmed
@@ -366,6 +434,61 @@ fn join_leaf(parent: &Path, leaf: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancelling_repair_leaves_both_locations_untouched() {
+        let root = tempfile::tempdir().unwrap();
+        let app = root.path().join("app");
+        let fallback = root.path().join(".dsh");
+        let start = prepare_home_with(root.path(), &fallback, &app, |_, _| false, |_| panic!());
+        assert_eq!(start, Ok(false));
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn repair_only_saves_a_writable_fallback_and_preserves_old_files() {
+        let root = tempfile::tempdir().unwrap();
+        let app = root.path().join("app");
+        let old = root.path().join("session");
+        std::fs::write(&old, b"keep").unwrap();
+        let failed = prepare_home_with(root.path(), &old, &app, |_, _| true, |_| panic!());
+        assert!(failed.is_err());
+        let fallback = root.path().join(".dsh");
+        let mut saved = None;
+        let start = prepare_home_with(
+            root.path(),
+            &fallback,
+            &app,
+            |_, _| true,
+            |path| {
+                assert!(path.is_dir());
+                saved = Some(path.to_owned());
+                Ok(())
+            },
+        );
+        assert_eq!(start, Ok(true));
+        assert_eq!(saved, Some(fallback));
+        assert_eq!(std::fs::read(old).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn working_home_never_prompts_and_failed_save_stops_startup() {
+        let root = tempfile::tempdir().unwrap();
+        let app = root.path().join("app");
+        let home = root.path().join("data");
+        let fallback = root.path().join(".dsh");
+        let start = prepare_home_with(&home, &fallback, &app, |_, _| panic!(), |_| panic!());
+        assert_eq!(start, Ok(true));
+        assert!(!fallback.exists());
+        let failed = prepare_home_with(
+            root.path(),
+            &fallback,
+            &app,
+            |_, _| true,
+            |_| Err("save".into()),
+        );
+        assert_eq!(failed, Err("save".into()));
+    }
 
     #[test]
     fn profile_markers_block_migration_when_live_or_unreadable() {
@@ -399,6 +522,9 @@ mod tests {
         assert!(join_leaf(parent, "a/b").is_err());
         assert!(join_leaf(parent, "a\\b").is_err());
         assert!(join_leaf(parent, "   ").is_err());
+        for leaf in [".", "..", " .. ", "..."] {
+            assert!(join_leaf(parent, leaf).is_err(), "{leaf:?}");
+        }
         assert!(join_leaf(Path::new(""), "DSHHome").is_err());
     }
 

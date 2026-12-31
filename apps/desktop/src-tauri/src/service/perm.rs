@@ -81,17 +81,16 @@ fn nearest_existing_dir(target: &Path) -> Option<PathBuf> {
     None
 }
 
-/// 真实写入探测：create + delete 一个带 pid 的临时文件。
-///
-/// 只做一次瞬时创建/删除，不驻留任何文件；档案目录在运行期本来就会被 pnpm 写入
-/// 大量文件，服务侧的文件监视不受影响。
+pub(super) fn probe_write(dir: &Path) -> io::Result<()> {
+    use std::io::Write;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(b"1")?;
+    file.close()
+}
+
 fn probe(dir: &Path, remedy_root: &Path, prefix: &str) -> Result<(), String> {
-    let probe_path: PathBuf = dir.join(format!(".dsh-write-probe-{}", std::process::id()));
-    match std::fs::write(&probe_path, b"") {
-        Ok(()) => {
-            let _ = std::fs::remove_file(&probe_path);
-            Ok(())
-        }
+    match probe_write(dir) {
+        Ok(()) => Ok(()),
         Err(error) if is_permission_error(&error) => {
             // 指引里的修复目标必须是真实存在的目录（调用方给的 hint 理论上存在，
             // 但 `$DSH_HOME` 在全新安装时可能尚未创建）：不存在就退回被探测的那一层。
@@ -222,6 +221,15 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_probe_preserves_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = dir.path().join(format!(".dsh-write-probe-{}", std::process::id()));
+        std::fs::write(&existing, b"preserve").unwrap();
+        ensure_dir_writable(dir.path(), "DATA_DIR").unwrap();
+        assert_eq!(std::fs::read(existing).unwrap(), b"preserve");
     }
 
     #[test]

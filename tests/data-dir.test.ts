@@ -241,7 +241,7 @@ describe('migration safety contract', () => {
   })
 })
 
-describe('installer data directory page', () => {
+describe('installer data directory', () => {
   it('leaves the BOM to tauri-bundler so NSIS 3.x can compile the Chinese strings', () => {
     // tauri-bundler 的 `write_utf8_with_bom` 无条件写一个 UTF-8 BOM；自定义模板再自带一个
     // 就是两个 BOM 连排，makensis 3.x 在第 1 行直接 `Invalid command: "\ufeff;"` 中止打包
@@ -252,19 +252,10 @@ describe('installer data directory page', () => {
     expect(readSource(INSTALLER)).toContain('数据存放目录')
   })
 
-  it('asks for the data directory after the install directory', () => {
-    const source = readSource(INSTALLER)
-    const directoryPage = source.indexOf('!insertmacro MUI_PAGE_DIRECTORY')
-    const dataPage = source.indexOf('Page custom DshDataDirPage DshDataDirLeave')
-    expect(directoryPage).toBeGreaterThan(-1)
-    expect(dataPage).toBeGreaterThan(directoryPage)
-  })
-
   it('writes the user-level DSH_HOME and broadcasts the change', () => {
     const source = readSource(INSTALLER)
     expect(source).toContain('ReadRegStr $DshDataDirOriginal HKCU "Environment" "DSH_HOME"')
     expect(source).toContain('WriteRegStr HKCU "Environment" "DSH_HOME" "$DshDataDirNew"')
-    expect(source).toContain('DeleteRegValue HKCU "Environment" "DSH_HOME"')
     expect(source).toContain(`SendMessageTimeoutW(p 0xFFFF, i ${'$'}{WM_SETTINGCHANGE}`)
   })
 
@@ -280,7 +271,7 @@ describe('installer data directory page', () => {
 
   it('does not disturb updates, silent or passive installs', () => {
     const source = readSource(INSTALLER)
-    const page = source.slice(source.indexOf('Function DshDataDirPage'), source.indexOf('Function DshDataDirPick'))
+    const page = source.slice(source.indexOf('Function DshInstallPage'), source.indexOf('Function DshToggleAdvanced'))
     expect(page).toContain('$PassiveMode = 1')
     expect(page).toContain(`${'$'}{Silent}`)
     expect(page).toContain('$UpdateMode = 1')

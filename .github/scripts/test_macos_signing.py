@@ -11,8 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE_FILES = [
-    'node_modules/@univerjs-pro/engine-formula-rust-binding-darwin-arm64/univer-formula.darwin-arm64.node',
-    'node_modules/@univerjs-pro/exchange-node-binding-darwin-arm64/univer-exchange-node.darwin-arm64.node',
+    'node_modules/@tailwindcss/oxide-darwin-arm64/tailwindcss-oxide.darwin-arm64.node',
     'node_modules/@img/sharp-libvips-darwin-arm64/lib/libvips-cpp.8.18.7.dylib',
     'node_modules/@img/sharp-darwin-arm64/lib/sharp-darwin-arm64-0.35.5.node',
     'node_modules/@tencent-qqmail/agently-cli-darwin-arm64/bin/agently-cli',
@@ -100,7 +99,7 @@ class ResourceSigningTests(unittest.TestCase):
     def signing_calls(self):
         return [call for call in self.calls if call[:2] == ('codesign', '--force')]
 
-    def test_all_five_rejected_native_dependencies_receive_timestamped_hardened_signatures(self):
+    def test_native_dependencies_receive_timestamped_hardened_signatures(self):
         expected = {self.native(name) for name in NATIVE_FILES}
         self.helper.sign_resources(self.resources, 'A' * 40, 'fixture-keychain')
         calls = self.signing_calls()
@@ -110,7 +109,7 @@ class ResourceSigningTests(unittest.TestCase):
             self.assertEqual(call[call.index('--options') + 1], 'runtime')
             self.assertEqual(call[call.index('--sign') + 1], 'A' * 40)
             self.assertEqual(call[call.index('--keychain') + 1], 'fixture-keychain')
-        self.assertEqual(len([call for call in self.calls if call[:2] == ('codesign', '--verify')]), 5)
+        self.assertEqual(len([call for call in self.calls if call[:2] == ('codesign', '--verify')]), len(expected))
 
     def test_mach_o_detection_includes_universal_and_extensionless_nonexecutable_files(self):
         expected = {self.native(f'file {index}', magic) for index, magic in enumerate((b'\xce\xfa\xed\xfe', b'\xcf\xfa\xed\xfe', b'\xfe\xed\xfa\xce', b'\xfe\xed\xfa\xcf', b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca', b'\xca\xfe\xba\xbf', b'\xbf\xba\xfe\xca'))}

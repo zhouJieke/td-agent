@@ -1,7 +1,7 @@
 {
   "name": "dsh-desktop",
   "type": "module",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
     "icons": "tsx ../../scripts/generate-icons.ts",
     "build:shell": "vite build --config vite.shell.config.ts",
     "watch:shell": "vite build --watch --config vite.shell.config.ts",
-    "dev:desktop": "pnpm --filter dsh-univer-office build && vite build && pnpm build:shell && tauri dev --config src-tauri/tauri.shell.conf.json",
+    "dev:desktop": "vite build && pnpm build:shell && tauri dev --config src-tauri/tauri.shell.conf.json",
     "build:desktop": "tauri build"
   },
   "dependencies": {

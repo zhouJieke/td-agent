@@ -261,6 +261,14 @@ fn lang() -> Lang {
 
 fn pick(key: &str, lang: Lang) -> String {
     let (zh, en, ko, ru, ar): (&str, &str, &str, &str, &str) = match key {
+        "startup.home_unavailable" => ("数据目录不可用", "Data folder unavailable", "데이터 폴더를 사용할 수 없습니다", "Папка данных недоступна", "مجلد البيانات غير متاح"),
+        "startup.home_repair" => (
+            "是否改用以下默认目录？原文件不会被移动或删除，旧会话不会自动转入。若只是磁盘未连接，请取消并重新连接后再启动。",
+            "Switch to the default folder below? Existing files will not be moved or deleted. Previous chats will not transfer automatically. If the drive is disconnected, cancel and reconnect it first.",
+            "아래 기본 폴더로 전환할까요? 기존 파일은 이동하거나 삭제하지 않으며 이전 대화는 자동으로 이전되지 않습니다. 드라이브가 분리된 경우 취소하고 다시 연결하세요.",
+            "Использовать папку по умолчанию ниже? Файлы останутся на месте, старые чаты не переносятся автоматически. Если диск отключён, отмените действие и подключите его.",
+            "هل تريد استخدام المجلد الافتراضي أدناه؟ لن تُنقل الملفات أو تُحذف ولن تنتقل المحادثات القديمة تلقائيًا. إذا كان القرص مفصولًا، فألغِ العملية وأعد توصيله.",
+        ),
         "menu.run" => ("运行与管理", "Run & Manage", "실행 및 관리", "Запуск и управление", "التشغيل والإدارة"),
         "menu.application" => ("应用", "Application", "애플리케이션", "Приложение", "التطبيق"),
         "menu.child_window" => ("子窗口", "Child Window", "하위 창", "Дочернее окно", "نافذة فرعية"),

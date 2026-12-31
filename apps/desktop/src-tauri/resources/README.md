@@ -269,7 +269,7 @@ repair path as workspace plugins; GenUI is no longer an optional preset.
 Debug discovery reads installed dependencies from the bundle package's
 `node_modules`, so `pnpm install` prepares their published entry points without
 rebuilding them. Release deployment includes their production dependency closure,
-native bindings, viewer assets, and skills. Exported resources such as GenUI's
+native bindings, and skills. Exported resources such as GenUI's
 root `SKILL.md` are retained during pruning.
 
 Better Sidebar remains an optional npm `plugins.preset` entry. Its `spec` is
@@ -287,22 +287,7 @@ our own plugins.
 Agent Teams declares a React 18 peer while this desktop uses React 19. Keep the
 upstream declaration unchanged and verify its client panel on a desktop build.
 
-### Univer Office from OSS
-
-The built-in workspace package downloads the precompiled OSS
-`dsh-univer-office-0.8.1.tgz`, checks its pinned SHA-256, and extracts it before
-desktop development starts or release resources are deployed. The preparation
-step patches the Host to retry once if the initial collaboration Worker open
-loses IPC. The installer includes the Host, Client, Gateway, Viewer, skills, and
-production dependencies.
-
-Univer Office `0.8.1` is enabled for Harness `>=0.3.0-rc.1 <0.4.0`.
-Electron 44.11.5 embeds Node 24.22.3 and is supported by the Harness native loader.
-The workspace package pins its Puppeteer dependency to `25.7.0` to retain the
-compatible Chromium BiDi dependency under `trustPolicy: no-downgrade`.
-Office rendering and Inner Browser Use require a locally
-installed compatible browser; its executable is not included with these plugins.
-Chromium BiDi's declared Zod dependency remains in the production closure.
+Inner Browser Use requires a compatible browser installed locally.
 
 ### DSH IM from OSS
 

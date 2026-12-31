@@ -219,6 +219,8 @@ pub(super) fn rollback(
     }
     let restore_to = state::original_of(&chosen)
         .ok_or_else(|| format!("DATA_DIR_BACKUP_NAME_INVALID: {}", chosen.display()))?;
+    #[cfg(windows)]
+    separate_home(&restore_to, &super::app_directory()?)?;
 
     // 目标非空时先挪到一边（issue F）：直接覆盖会把用户当前的数据删掉
     let stamp = env::now_stamp();
@@ -333,16 +335,44 @@ fn undo_rollback(chosen: &Path, restore_to: &Path, aside: &str) {
     }
 }
 
+#[cfg(any(windows, test))]
+fn separate_home(home: &Path, app: &Path) -> Result<(), String> {
+    let invalid = || format!("DATA_DIR_INVALID: {}", home.display());
+    if !home.is_absolute()
+        || home.file_name().is_none()
+        || home.components().any(|part| part == Component::ParentDir)
+    {
+        return Err(invalid());
+    }
+    let data = resolved_path(home)?;
+    let program = resolved_path(app)?;
+    if data.parent().is_none()
+        || is_within(&program, &data)
+        || (program.parent().is_some() && is_within(&data, &program))
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn check_home(home: &Path, app: &Path) -> Result<(), String> {
+    separate_home(home, app)?;
+    fs::create_dir_all(home)
+        .and_then(|()| crate::service::perm::probe_write(home))
+        .map_err(|error| format!("DATA_DIR_NOT_WRITABLE: {}: {error}", home.display()))
+}
+
 /// 目标合法性：不能是源自己、不能互相嵌套、必须为空或不存在。
 ///
 /// 嵌套会让「复制 + 校验」在源目录里凭空多出一份自己（递归放大），也让改名后的
 /// 备份目录落在源目录内部——两边都无法收拾。
-fn validate_target(source: &Path, target: &Path) -> Result<(), String> {
-    if !target.is_absolute() {
-        return Err(format!("DATA_DIR_TARGET_NOT_ABSOLUTE: {}", target.display()));
+fn validate_target(source: &Path, requested: &Path) -> Result<(), String> {
+    if !requested.is_absolute() {
+        return Err(format!("DATA_DIR_TARGET_NOT_ABSOLUTE: {}", requested.display()));
     }
     let resolved_source = resolved_path(source)?;
-    let resolved_target = resolved_path(target)?;
+    let resolved_target = resolved_path(requested)?;
     let source = resolved_source.as_path();
     let target = resolved_target.as_path();
     if same_path(source, target) {
@@ -357,6 +387,8 @@ fn validate_target(source: &Path, target: &Path) -> Result<(), String> {
     if is_within(source, target) {
         return Err(format!("DATA_DIR_SOURCE_INSIDE_TARGET: {}", target.display()));
     }
+    #[cfg(windows)]
+    separate_home(requested, &super::app_directory()?)?;
     if target.is_file() {
         return Err(format!("DATA_DIR_TARGET_NOT_DIR: {}", target.display()));
     }
@@ -485,6 +517,59 @@ fn step(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_rejects_roots_and_overlapping_folders_before_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Programs").join("WenXiaoDa");
+        let root = dir.path().ancestors().last().unwrap();
+        for home in [
+            root,
+            Path::new("relative"),
+            &app,
+            dir.path(),
+            &app.join("data"),
+            &app.join(".."),
+        ] {
+            let err = check_home(home, &app).unwrap_err();
+            assert!(err.starts_with("DATA_DIR_INVALID:"), "{home:?}: {err}");
+        }
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn startup_checks_a_separate_data_folder_without_touching_old_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("WenXiaoDa");
+        let data = dir.path().join("WenXiaoDaData");
+        check_home(&data, &app).unwrap();
+        let session = data.join("session");
+        fs::write(&session, b"keep").unwrap();
+        check_home(&data, &app).unwrap();
+        assert_eq!(fs::read(session).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(&data).unwrap().count(), 1);
+        assert!(check_home(&data.join("session"), &app).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn startup_rejects_drive_and_share_roots_before_access() {
+        for home in [
+            r"D:\",
+            r"E:/",
+            r"D:",
+            r"D:folder",
+            r"\folder",
+            r"\\server\share",
+            r"D:\folder\..",
+            r"\\?\D:\",
+            r"\\?\UNC\server\share\",
+        ] {
+            let err = check_home(Path::new(home), Path::new(r"C:\Programs\WenXiaoDa"))
+                .unwrap_err();
+            assert!(err.starts_with("DATA_DIR_INVALID:"), "{home}: {err}");
+        }
+    }
 
     #[test]
     fn validate_rejects_nested_targets_hidden_by_parent_components() {

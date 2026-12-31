@@ -70,8 +70,10 @@ ${StrLoc}
 !define DISPLAYLANGUAGESELECTOR "{{display_language_selector}}"
 !if "${BUNDLEID}" == "dsh-tauri"
   !define REGISTRYPRODUCTNAME "Deepseek Harness Desktop"
+  !define APPFOLDER "WenXiaoDa"
 !else
   !define REGISTRYPRODUCTNAME "${PRODUCTNAME}"
+  !define APPFOLDER "WenXiaoDaNightly"
 !endif
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${REGISTRYPRODUCTNAME}"
 !define MANUKEY "Software\${MANUFACTURER}"
@@ -80,13 +82,16 @@ ${StrLoc}
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
 
+!macro IsPreviousShortcut shortcut
+  !insertmacro IsShortcutTarget "${shortcut}" "$DshPreviousApp\$OldMainBinaryName"
+  Pop $0
+!macroend
+
 !macro MigrateProductShortcut directory previousName
   !insertmacro IsShortcutTarget "${directory}\${previousName}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
   Pop $0
   ${If} $0 != 1
-  ${AndIf} $OldMainBinaryName != ""
-    !insertmacro IsShortcutTarget "${directory}\${previousName}.lnk" "$INSTDIR\$OldMainBinaryName"
-    Pop $0
+    !insertmacro IsPreviousShortcut "${directory}\${previousName}.lnk"
   ${EndIf}
   ${If} $0 = 1
     ClearErrors
@@ -230,12 +235,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
-; Installer pages, must be ordered as they appear
-; 1. Welcome Page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_WELCOME
-
-; 2. License Page (if defined)
+; License Page (if defined)
 !if "${LICENSE}" != ""
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
   !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
@@ -345,9 +345,13 @@ Function PageReinstall
   ; we are downgrading or not.
   ${If} $R0 = 1
     StrCpy $UpdateMode 1
-    Call PageLeaveReinstall
-  ${ElseIf} $PassiveMode = 1
-    Call PageLeaveReinstall
+  ${EndIf}
+  ${If} $UpdateMode = 1
+  ${OrIf} $PassiveMode = 1
+    ${If} $WixMode = 1
+      Call PageLeaveReinstall
+    ${EndIf}
+    Abort
   ${Else}
     nsDialogs::Create 1018
     Pop $R4
@@ -468,85 +472,207 @@ Function PageLeaveReinstall
   reinst_done:
 FunctionEnd
 
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_DIRECTORY
-; 6. Data directory page (Deepseek Harness Desktop)
-;
-; Records where the Harness keeps its data (sessions, profiles, plugins) as
-; the user-level DSH_HOME variable. The in-app "Settings - Data directory"
-; panel migrates an existing installation and can be used again at any time,
-; so this page only has to cover a first install.
 Var DshDataDirNew
 Var DshDataDirOriginal
-Var DshDataDirCtl
-Var DshDataDirChanged
-Page custom DshDataDirPage DshDataDirLeave
+Var DshPathsChecked
+Var DshInitialApp
+Var DshPreviousApp
+Var DshInitialData
+Var DshAdvanced
+Var DshAppCtl
+Var DshDataCtl
+Var DshBrowse
+Var DshPathError
+Page custom DshInstallPage DshInstallLeave
 
-Function DshDataDirPage
-  ; Silent and passive installs must not change anything, and a cross-version
-  ; upgrade (/UPDATE) keeps the location the running installation uses.
+Function DshInstallPage
   ${If} $PassiveMode = 1
   ${OrIf} ${Silent}
+  ${OrIf} $UpdateMode = 1
     Abort
   ${EndIf}
-  ${If} $UpdateMode = 1
-    Abort
-  ${EndIf}
-
-  !insertmacro MUI_HEADER_TEXT "$(DshDataDirTitle)" "$(DshDataDirDesc)"
+  !insertmacro MUI_HEADER_TEXT "$(DshInstallTitle)" "$(DshInstallDesc)"
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
-    Abort
+    Quit
   ${EndIf}
-  ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
-
   ${NSD_CreateLabel} 0 0 100% 24u "$(DshDataDirHint)"
-  Pop $1
-
-  ${NSD_CreateDirRequest} 0 30u 76% 13u "$DshDataDirNew"
-  Pop $DshDataDirCtl
-
-  ${NSD_CreateBrowseButton} 78% 30u 22% 13u "$(DshDataDirPick)"
-  Pop $1
-  ${NSD_OnClick} $1 DshDataDirPick
-
+  Pop $0
+  ${NSD_CreateCheckbox} 0 28u 68% 14u "$(DshAdvancedLabel)"
+  Pop $DshAdvanced
+  ${NSD_OnClick} $DshAdvanced DshToggleAdvanced
+  ${NSD_CreateBrowseButton} 70% 26u 30% 17u "$(DshBrowseLabel)"
+  Pop $DshBrowse
+  ${NSD_OnClick} $DshBrowse DshPickParent
+  ${NSD_CreateLabel} 0 52u 100% 10u "$(DshAppDirTitle)"
+  Pop $0
+  ${NSD_CreateText} 0 65u 100% 14u "$INSTDIR"
+  Pop $DshAppCtl
+  ${NSD_Edit_SetReadOnly} $DshAppCtl 1
+  ${NSD_CreateLabel} 0 90u 100% 10u "$(DshDataDirTitle)"
+  Pop $0
+  ${NSD_CreateText} 0 103u 100% 14u "$DshDataDirNew"
+  Pop $DshDataCtl
+  ${NSD_Edit_SetReadOnly} $DshDataCtl 1
+  ${If} $INSTDIR == $DshInitialApp
+    ShowWindow $DshBrowse ${SW_HIDE}
+  ${Else}
+    ${NSD_Check} $DshAdvanced
+  ${EndIf}
+  GetDlgItem $0 $HWNDPARENT 1
+  ${NSD_SetText} $0 "$(^InstallBtn)"
   nsDialogs::Show
 FunctionEnd
 
-Function DshDataDirPick
-  ${NSD_GetText} $DshDataDirCtl $0
-  ${If} $0 == ""
-    StrCpy $0 "$DshDataDirNew"
-  ${EndIf}
-  nsDialogs::SelectFolderDialog "$(DshDataDirPick)" "$0"
-  Pop $1
-  ${If} $1 != error
-    ${NSD_SetText} $DshDataDirCtl "$1"
+Function DshToggleAdvanced
+  Pop $0
+  ${NSD_GetState} $DshAdvanced $0
+  ${If} $0 == ${BST_CHECKED}
+    ShowWindow $DshBrowse ${SW_SHOW}
+  ${Else}
+    ShowWindow $DshBrowse ${SW_HIDE}
+    StrCpy $INSTDIR "$DshInitialApp"
+    StrCpy $DshDataDirNew "$DshInitialData"
+    ${NSD_SetText} $DshAppCtl "$INSTDIR"
+    ${NSD_SetText} $DshDataCtl "$DshDataDirNew"
   ${EndIf}
 FunctionEnd
 
-Function DshDataDirLeave
-  ${NSD_GetText} $DshDataDirCtl $0
-  ${If} $0 == ""
-    StrCpy $0 "$DshDataDirNew"
+Function DshPickParent
+  Pop $0
+  ${GetParent} "$INSTDIR" $0
+  nsDialogs::SelectFolderDialog "$(DshBrowseLabel)" "$0"
+  Pop $1
+  ${If} $1 == error
+    Return
   ${EndIf}
+  StrCpy $0 $1 1 -1
+  ${If} $0 == "\"
+    StrCpy $1 $1 -1
+  ${EndIf}
+  StrCpy $INSTDIR "$1\${APPFOLDER}"
+  ${NSD_SetText} $DshAppCtl "$INSTDIR"
+  ${If} $DshDataDirOriginal == ""
+  ${AndIfNot} ${FileExists} "$PROFILE\.dsh\*.*"
+    StrCpy $DshDataDirNew "$1\WenXiaoDaData"
+    ${NSD_SetText} $DshDataCtl "$DshDataDirNew"
+  ${EndIf}
+FunctionEnd
 
-  ; Only an absolute path is usable: a drive-qualified path ("X:...") or a
-  ; UNC path ("\\server\share"). Anything else would silently resolve
-  ; relative to the installer's own working directory.
-  StrCpy $2 $0 1
-  StrCpy $3 $0 1 1
-  ${If} $3 == ":"
-  ${ElseIf} $2 == "\"
-  ${Else}
-    MessageBox MB_ICONEXCLAMATION "$(DshDataDirInvalid)"
+Function DshInstallLeave
+  Call DshCheckPaths
+  ${If} $DshPathError != ""
+    MessageBox MB_ICONEXCLAMATION "$DshPathError"
     Abort
   ${EndIf}
+  StrCpy $DshPathsChecked 1
+FunctionEnd
 
-  StrCpy $DshDataDirNew $0
-  StrCpy $DshDataDirChanged 1
+Function DshCheckPaths
+  StrCpy $0 "$INSTDIR"
+  Call DshNormalizeFolder
+  ${If} $DshPathError != ""
+    Return
+  ${EndIf}
+  StrCpy $INSTDIR "$0"
+  ${If} $UpdateMode != 1
+    StrCpy $0 "$DshDataDirNew"
+    Call DshNormalizeFolder
+    ${If} $DshPathError == ""
+      StrCpy $DshDataDirNew "$0"
+      StrCpy $1 "$INSTDIR\"
+      StrCpy $2 "$DshDataDirNew\"
+      StrLen $3 $1
+      StrLen $4 $2
+      ${If} $4 < $3
+        StrCpy $3 $4
+      ${EndIf}
+      StrCpy $1 $1 $3
+      StrCpy $2 $2 $3
+      ${If} $1 == $2
+        StrCpy $DshPathError "$(DshOverlap)"
+        Return
+      ${EndIf}
+    ${ElseIf} $DshDataDirOriginal == ""
+      Return
+    ${EndIf}
+  ${EndIf}
+  StrCpy $0 "$INSTDIR"
+  Call DshProbeFolder
+  ${If} $DshPathError != ""
+    Return
+  ${EndIf}
+  System::Call 'kernel32::GetDiskFreeSpaceExW(w "$INSTDIR", *l .r1, p 0, p 0)i.r2'
+  ${If} $2 != 0
+    System::Int64Op $1 / 1024
+    Pop $1
+    ${If} $1 L< ${ESTIMATEDSIZE}
+      StrCpy $DshPathError "$(^SpaceRequired) ${ESTIMATEDSIZE} KB$\r$\n$(^SpaceAvailable) $1 KB"
+      Return
+    ${EndIf}
+  ${EndIf}
+  ${If} $UpdateMode != 1
+  ${AndIf} $DshDataDirOriginal == ""
+    StrCpy $0 "$DshDataDirNew"
+    Call DshProbeFolder
+  ${EndIf}
+FunctionEnd
+
+Function DshNormalizeFolder
+  StrCpy $DshPathError "$(DshInvalid)$\r$\n$0"
+  StrCpy $1 $0 2 1
+  StrCpy $2 $0 2
+  ${If} $1 != ":\"
+  ${AndIf} $1 != ":/"
+  ${AndIf} $2 != "\\"
+    Return
+  ${EndIf}
+  ClearErrors
+  GetFullPathName $0 "$0"
+  IfErrors done
+  System::Call 'shlwapi::PathIsRootW(w r0)i.r1'
+  ${If} $1 != 0
+    Return
+  ${EndIf}
+  ${GetRoot} "$0" $1
+  ${If} $1 == ""
+  ${OrIf} $0 == $1
+  ${OrIf} $0 == "$1\"
+    Return
+  ${EndIf}
+  StrCpy $1 $0 4
+  ${If} $1 == "\\?\"
+  ${OrIf} $1 == "\\.\"
+    Return
+  ${EndIf}
+  StrCpy $1 $0 1 -1
+  ${If} $1 == "\"
+    StrCpy $0 $0 -1
+  ${EndIf}
+  StrCpy $DshPathError ""
+  done:
+FunctionEnd
+
+Function DshProbeFolder
+  StrCpy $DshPathError "$(DshNotWritable)$\r$\n$0"
+  ClearErrors
+  CreateDirectory "$0"
+  IfErrors done
+  GetTempFileName $1 "$0"
+  IfErrors done
+  FileOpen $2 "$1" w
+  IfErrors cleanup
+  FileWrite $2 "1"
+  FileClose $2
+  IfErrors cleanup
+  Delete "$1"
+  IfErrors done
+  StrCpy $DshPathError ""
+  Return
+  cleanup:
+    Delete "$1"
+  done:
 FunctionEnd
 
 
@@ -636,21 +762,30 @@ FunctionEnd
   !include "{{this}}"
 {{/each}}
 
-; Deepseek Harness Desktop: strings for the "Data directory" page.
-; ${LANG_SIMPCHINESE} only exists when SimpChinese is one of the bundled
-; languages, so that block is guarded; English is always present.
 !ifdef LANG_SIMPCHINESE
+LangString DshInstallTitle ${LANG_SIMPCHINESE} "安装 ${PRODUCTNAME}"
+LangString DshInstallDesc ${LANG_SIMPCHINESE} "点击「安装」即可使用推荐位置。"
+LangString DshDataDirHint ${LANG_SIMPCHINESE} "程序和数据分开存放。已有数据保留在原位置，安装后可在「设置 → 数据目录」中迁移。"
+LangString DshAdvancedLabel ${LANG_SIMPCHINESE} "高级选项：自定义安装位置"
+LangString DshBrowseLabel ${LANG_SIMPCHINESE} "选择磁盘或文件夹…"
+LangString DshAppDirTitle ${LANG_SIMPCHINESE} "程序安装目录"
 LangString DshDataDirTitle ${LANG_SIMPCHINESE} "数据存放目录"
-LangString DshDataDirDesc ${LANG_SIMPCHINESE} "选择 Harness 会话、档案与插件数据的存放位置。安装后可在「设置 - 数据目录」中随时迁移。"
-LangString DshDataDirHint ${LANG_SIMPCHINESE} "默认位置是当前用户主目录下的 .dsh；安装完成后仍可随时修改。"
-LangString DshDataDirPick ${LANG_SIMPCHINESE} "浏览..."
-LangString DshDataDirInvalid ${LANG_SIMPCHINESE} "请填写绝对路径，例如 D:\DSHHome。"
+LangString DshInvalid ${LANG_SIMPCHINESE} "请使用完整的文件夹路径，不能直接使用磁盘根目录。"
+LangString DshNotWritable ${LANG_SIMPCHINESE} "无法写入以下位置。请检查磁盘和权限，或选择其他位置。"
+LangString DshOverlap ${LANG_SIMPCHINESE} "程序和数据目录不能相同或互相包含，请更换安装位置。"
+LangString DshSaveFailed ${LANG_SIMPCHINESE} "无法保存数据目录，请检查当前用户的环境变量写入权限。"
 !endif
+LangString DshInstallTitle ${LANG_ENGLISH} "Install ${PRODUCTNAME}"
+LangString DshInstallDesc ${LANG_ENGLISH} "Click Install to use the recommended locations."
+LangString DshDataDirHint ${LANG_ENGLISH} "The app and data use separate folders. Existing data stays in place. Move it later in Settings → Data directory."
+LangString DshAdvancedLabel ${LANG_ENGLISH} "Advanced: customize install location"
+LangString DshBrowseLabel ${LANG_ENGLISH} "Choose drive or folder…"
+LangString DshAppDirTitle ${LANG_ENGLISH} "Application folder"
 LangString DshDataDirTitle ${LANG_ENGLISH} "Data directory"
-LangString DshDataDirDesc ${LANG_ENGLISH} "Choose where Harness keeps its sessions, profiles and plugins. You can move it later in Settings - Data directory."
-LangString DshDataDirHint ${LANG_ENGLISH} "The default location is .dsh in your user profile; you can change this at any time after installation."
-LangString DshDataDirPick ${LANG_ENGLISH} "Browse..."
-LangString DshDataDirInvalid ${LANG_ENGLISH} "Enter an absolute path, for example D:\DSHHome."
+LangString DshInvalid ${LANG_ENGLISH} "Use an absolute folder path, not the root of a drive."
+LangString DshNotWritable ${LANG_ENGLISH} "Cannot write to this folder. Check the drive and permissions or choose another location."
+LangString DshOverlap ${LANG_ENGLISH} "The app and data folders must be separate and cannot contain each other."
+LangString DshSaveFailed ${LANG_ENGLISH} "Could not save the data folder. Check permission to update user environment variables."
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -689,7 +824,7 @@ Function .onInit
         StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
-      StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${APPFOLDER}"
     !endif
 
     Call RestorePreviousInstallLocation
@@ -700,22 +835,19 @@ Function .onInit
     !insertmacro MULTIUSER_INIT
   !endif
 
-  ; Deepseek Harness Desktop: pre-fill the data directory page with the
-  ; location this installation would use today - the persisted user-level
-  ; override first, then whatever this process inherited, then the default
-  ; location. The persisted value wins on purpose: the environment this
-  ; installer inherited can be older than the last change, and clicking
-  ; straight through the page would then write that stale path back.
+  StrCpy $DshInitialApp "$INSTDIR"
   ReadRegStr $DshDataDirOriginal HKCU "Environment" "DSH_HOME"
   ReadEnvStr $DshDataDirNew "DSH_HOME"
   ${If} $DshDataDirOriginal == ""
     StrCpy $DshDataDirOriginal "$DshDataDirNew"
   ${Else}
     StrCpy $DshDataDirNew "$DshDataDirOriginal"
+    ExpandEnvStrings $DshDataDirNew "$DshDataDirNew"
   ${EndIf}
   ${If} $DshDataDirNew == ""
     StrCpy $DshDataDirNew "$PROFILE\.dsh"
   ${EndIf}
+  StrCpy $DshInitialData "$DshDataDirNew"
 FunctionEnd
 
 
@@ -740,6 +872,13 @@ SectionEnd
 
 
 Section Install
+  ${If} $DshPathsChecked != 1
+    Call DshCheckPaths
+    ${If} $DshPathError != ""
+      SetErrorLevel 2
+      Abort "$DshPathError"
+    ${EndIf}
+  ${EndIf}
   SetOutPath $INSTDIR
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
@@ -793,7 +932,13 @@ Section Install
 
   ; Remove old main binary if it doesn't match new main binary name
   ReadRegStr $OldMainBinaryName SHCTX "${UNINSTKEY}" "MainBinaryName"
-  ${If} $OldMainBinaryName != ""
+  ${If} $DshPreviousApp == ""
+    StrCpy $DshPreviousApp "$INSTDIR"
+  ${EndIf}
+  ${If} $OldMainBinaryName == ""
+    StrCpy $OldMainBinaryName "${MAINBINARYNAME}.exe"
+  ${EndIf}
+  ${If} $DshPreviousApp == $INSTDIR
   ${AndIf} $OldMainBinaryName != "${MAINBINARYNAME}.exe"
     Delete "$INSTDIR\$OldMainBinaryName"
   ${EndIf}
@@ -844,30 +989,20 @@ Section Install
   ; because finish page will be skipped
   ${If} $PassiveMode = 1
   ${OrIf} ${Silent}
+  ${OrIf} $UpdateMode = 1
     Call CreateOrUpdateDesktopShortcut
   ${EndIf}
 
-  ; Deepseek Harness Desktop: persist the data directory picked on the
-  ; "Data directory" page as the user-level DSH_HOME variable. The app and
-  ; the CLI shims resolve their data directory from that variable, so it is
-  ; the single source of truth for where the Harness keeps its data. Silent,
-  ; passive and upgrade installs never reach the page, and therefore always
-  ; leave an existing value untouched.
-  ${If} $DshDataDirChanged = 1
-    ${StrCase} $R0 "$DshDataDirNew" "L"
-    ${StrCase} $R1 "$DshDataDirOriginal" "L"
-    ${If} $R0 != $R1
-      ${StrCase} $R1 "$PROFILE\.dsh" "L"
-      ${If} $R0 == $R1
-        ; The default location needs no variable: the app falls back to it.
-        DeleteRegValue HKCU "Environment" "DSH_HOME"
-      ${Else}
-        WriteRegStr HKCU "Environment" "DSH_HOME" "$DshDataDirNew"
-      ${EndIf}
-      ; Tell running processes (Explorer, open terminals) about the new
-      ; value; without this broadcast only newly launched ones would see it.
-      System::Call 'user32::SendMessageTimeoutW(p 0xFFFF, i ${WM_SETTINGCHANGE}, p 0, w "Environment", i 0x0002, i 5000, p 0)'
+  ${If} $DshPathsChecked = 1
+  ${AndIf} $DshDataDirOriginal == ""
+  ${AndIf} $DshDataDirNew != $DshInitialData
+    ClearErrors
+    WriteRegStr HKCU "Environment" "DSH_HOME" "$DshDataDirNew"
+    ${If} ${Errors}
+      MessageBox MB_ICONSTOP "$(DshSaveFailed)"
+      Abort
     ${EndIf}
+    System::Call 'user32::SendMessageTimeoutW(p 0xFFFF, i ${WM_SETTINGCHANGE}, p 0, w "Environment", i 0x0002, i 5000, p 0)'
   ${EndIf}
   ; Deepseek Harness Desktop: AppContainer processes (Electron's renderer and its
   ; helpers) need read and execute on the staged runtime. A per-user install under
@@ -1057,8 +1192,24 @@ FunctionEnd
 
 Function RestorePreviousInstallLocation
   Call ReadPreviousInstallLocation
-  StrCmp $4 "" +2 0
-    StrCpy $INSTDIR $4
+  ${If} $4 == ""
+    Return
+  ${EndIf}
+  StrCpy $DshPreviousApp "$4"
+  StrCpy $1 $4 1 -1
+  ${If} $1 == "\"
+    StrCpy $DshPreviousApp $4 -1
+  ${EndIf}
+  StrCpy $0 "$4"
+  Call DshNormalizeFolder
+  ${If} $DshPathError == ""
+  ${AndIf} ${FileExists} "$0\*.*"
+    Call DshProbeFolder
+    ${If} $DshPathError == ""
+      StrCpy $INSTDIR "$0"
+    ${EndIf}
+  ${EndIf}
+  ClearErrors
 FunctionEnd
 
 Function Skip
@@ -1075,15 +1226,13 @@ FunctionEnd
 Function CreateOrUpdateStartMenuShortcut
   StrCpy $R0 0
 
-  !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\$OldMainBinaryName"
-  Pop $0
+  !insertmacro IsPreviousShortcut "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk"
   ${If} $0 = 1
     !insertmacro SetShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     StrCpy $R0 1
   ${EndIf}
 
-  !insertmacro IsShortcutTarget "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\$OldMainBinaryName"
-  Pop $0
+  !insertmacro IsPreviousShortcut "$SMPROGRAMS\${PRODUCTNAME}.lnk"
   ${If} $0 = 1
     !insertmacro SetShortcutTarget "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     StrCpy $R0 1
@@ -1113,8 +1262,7 @@ Function CreateOrUpdateStartMenuShortcut
 FunctionEnd
 
 Function CreateOrUpdateDesktopShortcut
-  !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\$OldMainBinaryName"
-  Pop $0
+  !insertmacro IsPreviousShortcut "$DESKTOP\${PRODUCTNAME}.lnk"
   ${If} $0 = 1
     !insertmacro SetShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Return

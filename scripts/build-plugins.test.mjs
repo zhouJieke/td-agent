@@ -212,11 +212,8 @@ it('accepts a deploy tree that carries every binding the remote matrix needs', (
   expect(() => verifyRemoteNativeBindings(root)).not.toThrow()
 })
 
-it.each([
-  '@tailwindcss/oxide',
-  '@univerjs-pro/engine-formula-rust-binding',
-  '@univerjs-pro/exchange-node-binding',
-])('removes %s musl bindings and preserves glibc for AppImage bundling', (packageName) => {
+it('removes oxide musl bindings and preserves glibc for AppImage bundling', () => {
+  const packageName = '@tailwindcss/oxide'
   const root = mkdtempSync(join(tmpdir(), 'plugin-deploy-native-'))
   roots.push(root)
   for (const name of ['linux-x64-gnu', 'linux-arm64-gnu', 'linux-x64-musl', 'linux-arm64-musl']) {

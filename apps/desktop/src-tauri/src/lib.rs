@@ -93,7 +93,12 @@ pub fn run() -> Result<(), String> {
     );
     #[cfg(all(windows, not(debug_assertions)))]
     match desktop::single_instance::claim(&context.config().identifier)? {
-        Some(instance) => desktop::single_instance::install(instance),
+        Some(instance) => {
+            if !config::is_e2e_run() && !service::data_dir::prepare_home()? {
+                return Ok(());
+            }
+            desktop::single_instance::install(instance);
+        }
         None => return Ok(()),
     };
     // 任务栏固定项按窗口所属进程创建：壳窗口跑在内嵌 Electron 运行时进程里，
