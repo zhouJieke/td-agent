@@ -57,7 +57,7 @@ impl RuntimeManifest {
         }
     }
 
-    fn validate(self, platform: &str, arch: &str, core_asar: bool) -> Result<Self, String> {
+    fn validate(mut self, platform: &str, arch: &str, core_asar: bool) -> Result<Self, String> {
         if self.schema_version != 1 || self.platform != platform || self.arch != arch {
             return Err("RUNTIME_MANIFEST_INVALID: unsupported schema or platform".into());
         }
@@ -90,19 +90,18 @@ impl RuntimeManifest {
                 "RUNTIME_MANIFEST_INVALID: dsh version does not match manifest version {DSH_MANIFEST_VERSION}"
             ));
         }
+        let dsh_path = format!(
+            "runtime/dsh/{}/{}",
+            self.dsh.tag,
+            config::dsh_pkg_asset_filename(platform, runtime_arch, core_asar)?
+        );
+        let dsh_url = format!("{}/{dsh_path}", config::DSH_DOWNLOAD_BASE_URL);
+        if self.dsh.asset.url == format!("{}/{dsh_path}", config::RUNTIME_DOWNLOAD_BASE_URL) {
+            self.dsh.asset.url.clone_from(&dsh_url);
+        }
         let mut assets = vec![
-            (
-                &self.pnpm,
-                format!("pnpm/{0}/pnpm-{0}.tgz", self.pnpm.version),
-            ),
-            (
-                &self.dsh.asset,
-                format!(
-                    "dsh/{}/{}",
-                    self.dsh.tag,
-                    config::dsh_pkg_asset_filename(platform, runtime_arch, core_asar)?
-                ),
-            ),
+            (&self.pnpm, config::get_pnpm_download_url()),
+            (&self.dsh.asset, dsh_url),
         ];
         if platform == "windows" {
             let git = self
@@ -119,17 +118,10 @@ impl RuntimeManifest {
             {
                 return Err("RUNTIME_MANIFEST_INVALID: Git version or SHA-256 mismatch".into());
             }
-            assets.push((
-                git,
-                format!(
-                    "git/{}/{}",
-                    config::MINGIT_VERSION,
-                    config::mingit_pkg_filename(runtime_arch)?
-                ),
-            ));
+            assets.push((git, config::mingit_download_url(runtime_arch)?));
         }
-        for (asset, path) in assets {
-            if asset.url != format!("{}/runtime/{path}", config::RUNTIME_DOWNLOAD_BASE_URL)
+        for (asset, url) in assets {
+            if asset.url != url
                 || asset.sha256.len() != 64
                 || !asset.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
             {
@@ -167,8 +159,8 @@ fn manifest_target(
 pub(crate) async fn fetch<R: tauri::Runtime>(
     app: &AppHandle<R>,
 ) -> Result<Option<RuntimeManifest>, String> {
-    let core_asar = !cfg!(all(windows, target_arch = "x86_64"))
-        && config::get_store_dat_setting(app).core_asar;
+    let core_asar =
+        !cfg!(all(windows, target_arch = "x86_64")) && config::get_store_dat_setting(app).core_asar;
     let Some((platform, arch)) = manifest_target(
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -184,7 +176,7 @@ pub(crate) async fn fetch<R: tauri::Runtime>(
         .map_err(|error| format!("RUNTIME_MANIFEST_FETCH_FAILED: {error}"))?;
     fetch_from(
         &client,
-        config::RUNTIME_DOWNLOAD_BASE_URL,
+        config::DSH_DOWNLOAD_BASE_URL,
         platform,
         arch,
         core_asar,
@@ -244,6 +236,10 @@ mod tests {
         let manifest: RuntimeManifest = serde_json::from_value(fixture()).unwrap();
         let manifest = manifest.validate("macos", "arm64", true).unwrap();
         let dsh = manifest.dsh_package();
+        assert_eq!(
+            dsh.asset_url,
+            "https://tdcunchu.oss-accelerate.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-rc.3-49897955952/deepseek-harness-pkg-macos-arm64.asar.zip"
+        );
         assert_eq!(dsh.tag, "dsh-0.3.0-rc.3-49897955952");
         assert_eq!(dsh.commit, "49897955952");
         assert_eq!(
@@ -349,7 +345,7 @@ mod tests {
             source["dsh"]["version"] = "0.3.0-rc.3".into();
             source["dsh"]["tag"] = "dsh-0.3.0-rc.3-49897955952".into();
             source["dsh"]["url"] = format!(
-                "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-rc.3-49897955952/{filename}"
+                "https://tdcunchu.oss-accelerate.aliyuncs.com/td-agent/runtime/dsh/dsh-0.3.0-rc.3-49897955952/{filename}"
             )
             .into();
             let manifest: RuntimeManifest = serde_json::from_value(source).unwrap();

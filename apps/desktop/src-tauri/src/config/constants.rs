@@ -27,6 +27,7 @@ pub const NPM_SHA256: &str =
 
 /// 自建 OSS 发布仓基址：运行时依赖（pnpm/MinGit/dsh 核心）与桌面端更新清单统一走这里。
 pub const RUNTIME_DOWNLOAD_BASE_URL: &str = "https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent";
+pub const DSH_DOWNLOAD_BASE_URL: &str = "https://tdcunchu.oss-accelerate.aliyuncs.com/td-agent";
 
 /// 打包的 DeepSeek Harness 发行版下载地址（GitHub Release，默认首选源）
 pub const DSH_CORE_URL: &str =

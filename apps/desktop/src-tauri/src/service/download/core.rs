@@ -269,6 +269,7 @@ fn validate_download_url(url: &str) -> Result<(), String> {
                 | "ghfast.top"
                 | "ghproxy.net"
                 | "tdcunchu.oss-cn-beijing.aliyuncs.com"
+                | "tdcunchu.oss-accelerate.aliyuncs.com"
         )
     );
     if parsed.scheme() != "https" || !trusted_host {
@@ -775,6 +776,7 @@ mod tests {
     #[test]
     fn download_sources_are_https_and_allowlisted() {
         assert!(validate_download_url("https://tdcunchu.oss-cn-beijing.aliyuncs.com/td-agent/runtime/pnpm/11.7.0/pnpm-11.7.0.tgz").is_ok());
+        assert!(validate_download_url("https://tdcunchu.oss-accelerate.aliyuncs.com/td-agent/runtime/dsh/core.zip").is_ok());
         assert!(validate_download_url(
             "https://other.oss-cn-beijing.aliyuncs.com/td-agent/core.zip"
         )

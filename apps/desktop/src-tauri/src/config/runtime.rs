@@ -394,8 +394,7 @@ pub fn get_mingit_download_url() -> Result<String, String> {
     mingit_download_url(env::consts::ARCH)
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-fn mingit_download_url(arch: &str) -> Result<String, String> {
+pub(crate) fn mingit_download_url(arch: &str) -> Result<String, String> {
     let name = mingit_pkg_filename(arch)?;
     Ok(format!(
         "{RUNTIME_DOWNLOAD_BASE_URL}/runtime/git/{MINGIT_VERSION}/{name}"
